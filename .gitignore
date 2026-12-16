@@ -1,0 +1,17 @@
+# Rahasia & konfigurasi lokal
+.env
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+
+# File dokumen yang diupload (jangan pernah masuk ke Git)
+backend/storage/files/*
+!backend/storage/files/.gitkeep
+
+# Lain-lain
+*.log
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

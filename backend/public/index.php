@@ -1,0 +1,84 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Satu-satunya file PHP yang bisa diakses dari web. Semua request /api/* masuk ke sini.
+ */
+
+require dirname(__DIR__) . '/src/bootstrap.php';
+
+use App\Controllers\AuthController;
+use App\Controllers\DepartmentController;
+use App\Controllers\DocumentController;
+use App\Controllers\SettingController;
+use App\Controllers\UserController;
+use App\Core\Config;
+use App\Core\HttpException;
+use App\Core\Request;
+use App\Core\Response;
+use App\Core\Router;
+use App\Core\Session;
+
+header('X-Content-Type-Options: nosniff');
+header('X-Frame-Options: SAMEORIGIN');
+header('Referrer-Policy: same-origin');
+header_remove('X-Powered-By');
+
+$router = new Router();
+
+// Autentikasi
+$router->post('/api/auth/login', [AuthController::class, 'login']);
+$router->post('/api/auth/logout', [AuthController::class, 'logout']);
+$router->get('/api/auth/me', [AuthController::class, 'me']);
+$router->put('/api/auth/password', [AuthController::class, 'changePassword']);
+
+// Dokumen
+$router->get('/api/documents', [DocumentController::class, 'index']);
+$router->post('/api/documents', [DocumentController::class, 'store']);
+$router->get('/api/documents/{id}', [DocumentController::class, 'show']);
+$router->put('/api/documents/{id}', [DocumentController::class, 'update']);
+$router->delete('/api/documents/{id}', [DocumentController::class, 'destroy']);
+$router->get('/api/documents/{id}/download', [DocumentController::class, 'download']);
+$router->get('/api/documents/{id}/preview', [DocumentController::class, 'preview']);
+$router->get('/api/upload-rules', [DocumentController::class, 'uploadRules']);
+$router->get('/api/directory', [UserController::class, 'directory']);
+
+// Administrasi
+$router->get('/api/departments', [DepartmentController::class, 'index']);
+$router->post('/api/departments', [DepartmentController::class, 'store']);
+$router->put('/api/departments/{id}', [DepartmentController::class, 'update']);
+$router->delete('/api/departments/{id}', [DepartmentController::class, 'destroy']);
+
+$router->get('/api/users', [UserController::class, 'index']);
+$router->post('/api/users', [UserController::class, 'store']);
+$router->put('/api/users/{id}', [UserController::class, 'update']);
+$router->delete('/api/users/{id}', [UserController::class, 'destroy']);
+
+$router->get('/api/settings', [SettingController::class, 'show']);
+$router->put('/api/settings', [SettingController::class, 'update']);
+
+try {
+    $request = Request::capture();
+    Session::start();
+
+    // Proteksi CSRF: setiap request yang mengubah data dari user yang login
+    // wajib menyertakan header X-CSRF-Token yang cocok dengan session.
+    $isWrite = !in_array($request->method, ['GET', 'HEAD', 'OPTIONS'], true);
+    if ($isWrite && Session::userId() !== null && $request->path !== '/api/auth/login') {
+        $sent = (string) $request->header('X-CSRF-Token');
+        $expected = Session::csrfToken();
+        if ($expected === null || !hash_equals($expected, $sent)) {
+            throw new HttpException(419, 'Sesi keamanan tidak valid. Silakan muat ulang halaman.');
+        }
+    }
+
+    $router->dispatch($request);
+} catch (HttpException $e) {
+    Response::json(['message' => $e->getMessage(), 'errors' => (object) $e->errors], $e->status);
+} catch (Throwable $e) {
+    error_log('[repository] ' . $e);
+    Response::json([
+        'message' => Config::bool('APP_DEBUG') ? $e->getMessage() : 'Terjadi kesalahan pada server.',
+    ], 500);
+}

@@ -1,0 +1,59 @@
+name: nyt-repository
+
+services:
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    environment:
+      MYSQL_DATABASE: ${DB_NAME:-repository}
+      MYSQL_USER: ${DB_USER:-repository}
+      MYSQL_PASSWORD: ${DB_PASS:?Isi DB_PASS di file .env}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Isi DB_ROOT_PASSWORD di file .env}
+      TZ: ${APP_TIMEZONE:-Asia/Jakarta}
+    volumes:
+      - db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    # Database TIDAK dibuka ke luar. Hapus komentar di bawah hanya jika perlu akses dari tool seperti DBeaver.
+    # ports:
+    #   - "127.0.0.1:3306:3306"
+
+  php:
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DB_HOST: db
+      DB_PORT: 3306
+      STORAGE_PATH: /var/www/storage/files
+      USE_X_ACCEL: "true"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - doc_storage:/var/www/storage/files
+      - php_sessions:/var/lib/php/sessions
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/web/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-8080}:80"
+    depends_on:
+      - php
+    volumes:
+      # Nginx hanya membaca file setelah PHP mengizinkan (X-Accel-Redirect).
+      - doc_storage:/var/www/storage/files:ro
+
+volumes:
+  db_data:
+  doc_storage:
+  php_sessions:

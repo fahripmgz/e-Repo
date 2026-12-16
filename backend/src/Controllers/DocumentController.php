@@ -1,0 +1,438 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Controllers;
+
+use App\Core\Database;
+use App\Core\HttpException;
+use App\Core\Request;
+use App\Core\Response;
+use App\Core\Session;
+use App\Services\Auth;
+use App\Services\DocumentAccess;
+use App\Services\FileStorage;
+use App\Services\FileTypes;
+use App\Services\UploadRules;
+use App\Services\Validator;
+use finfo;
+use Throwable;
+
+final class DocumentController
+{
+    private const MAX_SHARES = 200;
+
+    /** GET /api/documents?scope=accessible|mine|department|shared|public&q=&page=&per_page= */
+    public function index(Request $request): void
+    {
+        $user = Auth::require();
+        Session::release();
+
+        $scope = $request->query('scope', 'accessible') ?? 'accessible';
+        [$where, $params] = DocumentAccess::scopeSql($user, $scope);
+
+        $q = trim((string) $request->query('q', ''));
+        if ($q !== '') {
+            $like = '%' . addcslashes(mb_substr($q, 0, 100), '%_\\') . '%';
+            $where .= ' AND (d.title LIKE :q1 OR d.original_name LIKE :q2 OR d.description LIKE :q3)';
+            $params += ['q1' => $like, 'q2' => $like, 'q3' => $like];
+        }
+
+        $page = max(1, (int) $request->query('page', '1'));
+        $perPage = min(100, max(5, (int) $request->query('per_page', '20')));
+        $offset = ($page - 1) * $perPage;
+
+        $total = (int) Database::value("SELECT COUNT(*) FROM documents d WHERE $where", $params);
+        $rows = Database::fetchAll(
+            "SELECT d.*, u.name AS owner_name, dep.name AS department_name
+               FROM documents d
+               JOIN users u ON u.id = d.owner_id
+               JOIN departments dep ON dep.id = d.department_id
+              WHERE $where
+              ORDER BY d.created_at DESC, d.id DESC
+              LIMIT $perPage OFFSET $offset",
+            $params
+        );
+
+        $shareMap = DocumentAccess::sharePermissionsFor($user, array_map(static fn ($r) => (int) $r['id'], $rows));
+        $data = array_map(
+            fn ($row) => $this->present($row, DocumentAccess::evaluate($user, $row, $shareMap[(int) $row['id']] ?? [])),
+            $rows
+        );
+
+        Response::json([
+            'data' => $data,
+            'meta' => ['total' => $total, 'page' => $page, 'per_page' => $perPage],
+        ]);
+    }
+
+    /** GET /api/documents/{id} */
+    public function show(Request $request): void
+    {
+        $user = Auth::require();
+        [$doc, $perm] = DocumentAccess::load($user, $request->param('id'));
+        $data = $this->present($doc, $perm);
+        if ($perm['manage']) {
+            $data['shares'] = $this->sharesOf((int) $doc['id']);
+        }
+        Response::json(['data' => $data]);
+    }
+
+    /** POST /api/documents (multipart/form-data) */
+    public function store(Request $request): void
+    {
+        $user = Auth::require();
+        $rules = UploadRules::forUser($user);
+        $file = $this->receiveUpload($rules);
+
+        $originalName = $this->sanitizeFilename((string) $file['name']);
+        $ext = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
+
+        if (!in_array($ext, $rules['allowed_extensions'], true)) {
+            throw HttpException::validation([
+                'file' => 'Tipe file .' . ($ext ?: '?') . ' tidak diizinkan. Tipe yang diizinkan: '
+                    . implode(', ', $rules['allowed_extensions']) . '.',
+            ]);
+        }
+
+        $mime = (string) (new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name']);
+        if (!FileTypes::contentMatches($ext, $mime, $file['tmp_name'])) {
+            throw HttpException::validation([
+                'file' => "Isi file tidak sesuai dengan ekstensi .$ext (terdeteksi: $mime).",
+            ]);
+        }
+
+        $defaultTitle = pathinfo($originalName, PATHINFO_FILENAME);
+        $meta = $this->validateMetadata($request, $defaultTitle, true);
+
+        $sha256 = hash_file('sha256', $file['tmp_name']);
+        $storedPath = FileStorage::store($file['tmp_name']);
+
+        try {
+            $id = Database::transaction(function () use ($user, $meta, $originalName, $storedPath, $ext, $mime, $file, $sha256) {
+                $id = Database::insert(
+                    'INSERT INTO documents
+                        (title, description, owner_id, department_id, visibility, allow_download,
+                         original_name, stored_path, extension, mime_type, size_bytes, sha256)
+                     VALUES
+                        (:title, :description, :owner, :dept, :visibility, :allow_download,
+                         :original, :stored, :ext, :mime, :size, :sha)',
+                    [
+                        'title' => $meta['title'],
+                        'description' => $meta['description'],
+                        'owner' => $user['id'],
+                        'dept' => $user['department_id'],
+                        'visibility' => $meta['visibility'],
+                        'allow_download' => $meta['allow_download'] ? 1 : 0,
+                        'original' => $originalName,
+                        'stored' => $storedPath,
+                        'ext' => $ext,
+                        'mime' => $mime,
+                        'size' => (int) $file['size'],
+                        'sha' => $sha256,
+                    ]
+                );
+                $this->replaceShares($id, $meta['visibility'] === 'shared' ? $meta['shares'] : []);
+                return $id;
+            });
+        } catch (Throwable $e) {
+            FileStorage::delete($storedPath);
+            throw $e;
+        }
+
+        [$doc, $perm] = DocumentAccess::load($user, $id);
+        $data = $this->present($doc, $perm);
+        $data['shares'] = $this->sharesOf($id);
+        Response::json(['data' => $data], 201);
+    }
+
+    /** PUT /api/documents/{id} — ubah judul, deskripsi, visibilitas, dan share */
+    public function update(Request $request): void
+    {
+        $user = Auth::require();
+        [$doc, $perm] = DocumentAccess::load($user, $request->param('id'));
+        if (!$perm['manage']) {
+            throw HttpException::forbidden('Hanya pemilik atau admin yang dapat mengubah dokumen ini.');
+        }
+
+        $meta = $this->validateMetadata($request, (string) $doc['title'], false);
+        $id = (int) $doc['id'];
+
+        Database::transaction(function () use ($id, $meta) {
+            Database::execute(
+                'UPDATE documents
+                    SET title = :title, description = :description,
+                        visibility = :visibility, allow_download = :allow_download
+                  WHERE id = :id',
+                [
+                    'title' => $meta['title'],
+                    'description' => $meta['description'],
+                    'visibility' => $meta['visibility'],
+                    'allow_download' => $meta['allow_download'] ? 1 : 0,
+                    'id' => $id,
+                ]
+            );
+            $this->replaceShares($id, $meta['visibility'] === 'shared' ? $meta['shares'] : []);
+        });
+
+        [$doc, $perm] = DocumentAccess::load($user, $id);
+        $data = $this->present($doc, $perm);
+        $data['shares'] = $this->sharesOf($id);
+        Response::json(['data' => $data]);
+    }
+
+    /** DELETE /api/documents/{id} */
+    public function destroy(Request $request): void
+    {
+        $user = Auth::require();
+        [$doc, $perm] = DocumentAccess::load($user, $request->param('id'));
+        if (!$perm['manage']) {
+            throw HttpException::forbidden('Hanya pemilik atau admin yang dapat menghapus dokumen ini.');
+        }
+
+        Database::execute('DELETE FROM documents WHERE id = :id', ['id' => $doc['id']]);
+        FileStorage::delete((string) $doc['stored_path']);
+        Response::noContent();
+    }
+
+    /** GET /api/documents/{id}/download */
+    public function download(Request $request): void
+    {
+        $user = Auth::require();
+        Session::release();
+        [$doc, $perm] = DocumentAccess::load($user, $request->param('id'));
+        if (!$perm['download']) {
+            throw HttpException::forbidden('Anda hanya memiliki izin melihat, tidak untuk mengunduh dokumen ini.');
+        }
+        FileStorage::send((string) $doc['stored_path'], 'application/octet-stream', (string) $doc['original_name'], false);
+    }
+
+    /** GET /api/documents/{id}/preview — hanya PDF, gambar, dan teks */
+    public function preview(Request $request): void
+    {
+        $user = Auth::require();
+        Session::release();
+        [$doc, ] = DocumentAccess::load($user, $request->param('id'));
+        $type = FileTypes::previewType((string) $doc['extension']);
+        if ($type === null) {
+            throw new HttpException(415, 'Tipe file ini tidak bisa ditampilkan di browser.');
+        }
+        FileStorage::send((string) $doc['stored_path'], $type, (string) $doc['original_name'], true);
+    }
+
+    /** GET /api/upload-rules — batas upload untuk user yang login */
+    public function uploadRules(Request $request): void
+    {
+        $user = Auth::require();
+        Response::json(['data' => UploadRules::forUser($user)]);
+    }
+
+    // ------------------------------------------------------------------
+
+    /** @return array{name: string, tmp_name: string, size: int} */
+    private function receiveUpload(array $rules): array
+    {
+        $file = $_FILES['file'] ?? null;
+
+        if ($file === null) {
+            // Jika body melebihi post_max_size, PHP mengosongkan $_POST dan $_FILES.
+            $length = (int) ($_SERVER['CONTENT_LENGTH'] ?? 0);
+            if ($length > 0 && empty($_POST)) {
+                throw new HttpException(413, 'Ukuran file melebihi batas maksimum server.');
+            }
+            throw HttpException::validation(['file' => 'File wajib dipilih.']);
+        }
+        if (is_array($file['name'])) {
+            throw HttpException::validation(['file' => 'Unggah satu file per dokumen.']);
+        }
+
+        switch ($file['error']) {
+            case UPLOAD_ERR_OK:
+                break;
+            case UPLOAD_ERR_INI_SIZE:
+            case UPLOAD_ERR_FORM_SIZE:
+                throw new HttpException(413, "Ukuran file melebihi batas maksimum {$rules['max_mb']} MB.");
+            case UPLOAD_ERR_NO_FILE:
+                throw HttpException::validation(['file' => 'File wajib dipilih.']);
+            case UPLOAD_ERR_PARTIAL:
+                throw HttpException::validation(['file' => 'Upload terputus. Silakan coba lagi.']);
+            default:
+                throw new HttpException(500, 'Server gagal menerima file (kode ' . (int) $file['error'] . ').');
+        }
+
+        if (!is_uploaded_file($file['tmp_name'])) {
+            throw HttpException::validation(['file' => 'File upload tidak valid.']);
+        }
+
+        $size = (int) $file['size'];
+        if ($size <= 0) {
+            throw HttpException::validation(['file' => 'File kosong tidak dapat diunggah.']);
+        }
+        if ($size > $rules['max_bytes']) {
+            throw new HttpException(413, sprintf(
+                'Ukuran file %s MB melebihi batas upload %d MB%s.',
+                number_format($size / 1048576, 1, ',', '.'),
+                $rules['max_mb'],
+                $rules['source'] === 'department' ? ' untuk department Anda' : ''
+            ));
+        }
+
+        return ['name' => (string) $file['name'], 'tmp_name' => (string) $file['tmp_name'], 'size' => $size];
+    }
+
+    private function sanitizeFilename(string $name): string
+    {
+        $name = basename(str_replace('\\', '/', $name));
+        $name = preg_replace('/[\x00-\x1F\x7F"<>|:*?]/u', '', $name) ?? '';
+        $name = trim($name, " .\t");
+        if ($name === '') {
+            $name = 'dokumen';
+        }
+        return mb_substr($name, 0, 200);
+    }
+
+    /**
+     * @return array{title: string, description: ?string, visibility: string, allow_download: bool, shares: list<array>}
+     */
+    private function validateMetadata(Request $request, string $defaultTitle, bool $isCreate): array
+    {
+        $title = $request->string('title');
+        if ($title === '' && $isCreate) {
+            $title = mb_substr($defaultTitle, 0, 200);
+        }
+        $description = $request->string('description');
+        $visibility = $request->string('visibility', 'private');
+
+        $allowRaw = $request->input('allow_download', true);
+        $allowDownload = filter_var($allowRaw, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? true;
+
+        $sharesRaw = $request->input('shares', []);
+        if (is_string($sharesRaw)) {
+            $sharesRaw = $sharesRaw === '' ? [] : json_decode($sharesRaw, true);
+        }
+
+        $v = new Validator();
+        $v->required('title', $title, 'Judul');
+        if ($title !== '') {
+            $v->length('title', $title, 1, 200, 'Judul');
+        }
+        if (mb_strlen($description) > 2000) {
+            $v->add('description', 'Deskripsi maksimal 2000 karakter.');
+        }
+        $v->in('visibility', $visibility, DocumentAccess::VISIBILITIES, 'Visibilitas');
+        if (!is_array($sharesRaw)) {
+            $v->add('shares', 'Format daftar berbagi tidak valid.');
+            $sharesRaw = [];
+        }
+
+        $shares = $visibility === 'shared' ? $this->validateShares($sharesRaw, $v) : [];
+        if ($visibility === 'shared' && $shares === [] && !$v->has('shares')) {
+            $v->add('shares', 'Pilih minimal satu department atau user untuk berbagi.');
+        }
+        $v->assert();
+
+        return [
+            'title' => $title,
+            'description' => $description === '' ? null : $description,
+            'visibility' => $visibility,
+            'allow_download' => $allowDownload,
+            'shares' => $shares,
+        ];
+    }
+
+    /** @return list<array{type: string, id: int, permission: string}> */
+    private function validateShares(array $raw, Validator $v): array
+    {
+        if (count($raw) > self::MAX_SHARES) {
+            $v->add('shares', 'Maksimal ' . self::MAX_SHARES . ' target berbagi.');
+            return [];
+        }
+
+        $shares = [];
+        foreach ($raw as $item) {
+            $type = is_array($item) ? ($item['type'] ?? null) : null;
+            $id = is_array($item) ? filter_var($item['id'] ?? null, FILTER_VALIDATE_INT) : false;
+            $permission = is_array($item) ? ($item['permission'] ?? 'view') : null;
+
+            if (!in_array($type, ['user', 'department'], true) || $id === false
+                || !in_array($permission, ['view', 'download'], true)) {
+                $v->add('shares', 'Data berbagi tidak valid.');
+                return [];
+            }
+            $shares["$type:$id"] = ['type' => $type, 'id' => (int) $id, 'permission' => $permission];
+        }
+
+        // Pastikan semua target benar-benar ada.
+        foreach (['user' => 'users', 'department' => 'departments'] as $type => $table) {
+            $ids = array_values(array_unique(array_map(
+                static fn ($s) => $s['id'],
+                array_filter($shares, static fn ($s) => $s['type'] === $type)
+            )));
+            if ($ids === []) {
+                continue;
+            }
+            [$in, $params] = Database::inClause('t', $ids);
+            $extra = $type === 'user' ? ' AND is_active = 1' : '';
+            $found = (int) Database::value("SELECT COUNT(*) FROM $table WHERE id IN ($in)$extra", $params);
+            if ($found !== count($ids)) {
+                $v->add('shares', 'Sebagian target berbagi tidak ditemukan atau sudah nonaktif.');
+                return [];
+            }
+        }
+
+        return array_values($shares);
+    }
+
+    private function replaceShares(int $documentId, array $shares): void
+    {
+        Database::execute('DELETE FROM document_shares WHERE document_id = :id', ['id' => $documentId]);
+        foreach ($shares as $share) {
+            Database::execute(
+                'INSERT INTO document_shares (document_id, target_type, target_id, permission)
+                 VALUES (:doc, :type, :target, :perm)',
+                ['doc' => $documentId, 'type' => $share['type'], 'target' => $share['id'], 'perm' => $share['permission']]
+            );
+        }
+    }
+
+    private function sharesOf(int $documentId): array
+    {
+        $rows = Database::fetchAll(
+            "SELECT s.target_type, s.target_id, s.permission,
+                    CASE WHEN s.target_type = 'user' THEN u.name ELSE d.name END AS target_name
+               FROM document_shares s
+               LEFT JOIN users u ON s.target_type = 'user' AND u.id = s.target_id
+               LEFT JOIN departments d ON s.target_type = 'department' AND d.id = s.target_id
+              WHERE s.document_id = :id
+              ORDER BY s.target_type, target_name",
+            ['id' => $documentId]
+        );
+        return array_map(static fn ($r) => [
+            'type' => $r['target_type'],
+            'id' => (int) $r['target_id'],
+            'name' => $r['target_name'],
+            'permission' => $r['permission'],
+        ], $rows);
+    }
+
+    private function present(array $doc, array $perm): array
+    {
+        return [
+            'id' => (int) $doc['id'],
+            'title' => $doc['title'],
+            'description' => $doc['description'],
+            'visibility' => $doc['visibility'],
+            'allow_download' => (int) $doc['allow_download'] === 1,
+            'original_name' => $doc['original_name'],
+            'extension' => $doc['extension'],
+            'size_bytes' => (int) $doc['size_bytes'],
+            'sha256' => $doc['sha256'],
+            'owner' => ['id' => (int) $doc['owner_id'], 'name' => $doc['owner_name']],
+            'department' => ['id' => (int) $doc['department_id'], 'name' => $doc['department_name']],
+            'previewable' => FileTypes::previewType((string) $doc['extension']) !== null,
+            'created_at' => $doc['created_at'],
+            'updated_at' => $doc['updated_at'],
+            'permissions' => $perm,
+        ];
+    }
+}

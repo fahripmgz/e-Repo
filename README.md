@@ -1,0 +1,191 @@
+# Repository Dokumen NYTGroup
+
+Aplikasi web untuk menyimpan dokumen setiap department secara aman di server internal,
+dengan pengaturan siapa yang boleh melihat dan mengunduh setiap dokumen.
+
+- **Backend:** PHP 8.3 native (tanpa framework), REST API, PDO + MySQL 8
+- **Frontend:** Vue 3 + Vite (SPA)
+- **Server:** Docker Compose (nginx + php-fpm + mysql)
+
+---
+
+## Fitur tahap 1 (MVP)
+
+| Fitur | Keterangan |
+|---|---|
+| Login | Session cookie (HttpOnly, SameSite=Strict), batas percobaan login gagal, timeout idle |
+| Role | **Super Admin**, **Admin Department**, **User** |
+| Department | CRUD department, batas upload khusus per department |
+| User | CRUD user, reset password, aktif/nonaktif. Admin department hanya mengelola user di department-nya |
+| Upload dokumen | Drag & drop, progres upload, validasi ukuran & tipe isi file |
+| Visibilitas | **Private**, **Department**, **Dibagikan** (ke department/user tertentu), **Publik** |
+| Izin | "Hanya lihat" atau "Lihat & unduh" |
+| Daftar dokumen | Tab: Semua, Dokumen Saya, Department Saya, Dibagikan ke Saya, Publik + pencarian |
+| Preview | PDF, JPG, PNG, TXT langsung di browser |
+| Pengaturan | Super admin mengatur batas ukuran upload global & tipe file yang diizinkan |
+
+### Aturan hak akses
+
+| Visibilitas | Siapa yang bisa melihat |
+|---|---|
+| Private | Pemilik saja |
+| Department | Semua anggota department pemilik |
+| Dibagikan | Department / user yang dipilih (izin per target: lihat atau lihat & unduh) |
+| Publik | Semua user yang login |
+
+Selalu punya akses penuh (lihat, unduh, ubah, hapus): **pemilik dokumen**, **Super Admin**,
+dan **Admin Department** untuk dokumen milik department-nya.
+
+Semua aturan ini ada di satu file: `backend/src/Services/DocumentAccess.php`.
+
+### Batas ukuran upload (3 lapis)
+
+1. **Batas server (hard limit):** `UPLOAD_HARD_LIMIT_MB` di `.env` (bawaan 500 MB).
+   Nilai ini dikunci oleh `php.ini` (512M) dan nginx (`client_max_body_size 520m`).
+2. **Batas global:** diatur Super Admin di menu *Pengaturan*.
+3. **Batas per department:** diatur Super Admin di menu *Department*; jika diisi, menggantikan batas global.
+
+> Ingin batas lebih dari 500 MB? Naikkan `upload_max_filesize`/`post_max_size` di `docker/php/php.ini`,
+> `client_max_body_size` di `docker/nginx/default.conf`, lalu `UPLOAD_HARD_LIMIT_MB` di `.env`, kemudian build ulang.
+
+---
+
+## Menjalankan dengan Docker
+
+Kebutuhan: Docker Engine + Docker Compose v2 di server (Linux) atau Docker Desktop (Windows/Mac).
+
+```bash
+# 1. Ambil kode dari GitLab
+git clone <url-repo-gitlab> nyt-repository
+cd nyt-repository
+
+# 2. Buat file konfigurasi lalu ISI password database yang kuat
+cp .env.example .env
+nano .env
+
+# 3. Build & jalankan
+docker compose up -d --build
+
+# 4. Lihat password super admin awal (jika ADMIN_PASSWORD dikosongkan)
+docker compose logs php | grep -A1 "Super admin"
+```
+
+Buka `http://IP-SERVER:8080`, login sebagai `superadmin`, lalu **segera ganti password** di menu *Akun*.
+
+Langkah awal yang disarankan setelah login:
+1. *Department* → tambah department (HRD, FIN, dll.) dan atur batas upload bila perlu.
+2. *User* → buat akun admin department dan user.
+3. *Pengaturan* → atur batas upload global & tipe file yang diizinkan.
+
+### Perintah sehari-hari
+
+```bash
+docker compose ps                 # status container
+docker compose logs -f php        # log aplikasi
+docker compose up -d --build      # deploy ulang setelah git pull
+docker compose down               # matikan (data tetap aman di volume)
+```
+
+### Backup (wajib dijadwalkan)
+
+Data tersimpan di dua Docker volume: `db_data` (database) dan `doc_storage` (file dokumen).
+Keduanya harus di-backup **bersamaan**.
+
+```bash
+# Database
+docker compose exec db sh -c 'mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction "$MYSQL_DATABASE"' > backup-db-$(date +%F).sql
+
+# File dokumen
+docker run --rm -v nyt-repository_doc_storage:/data -v "$PWD":/backup alpine \
+  tar czf /backup/backup-files-$(date +%F).tar.gz -C /data .
+```
+
+Simpan hasil backup di lokasi lain (NAS / server lain), bukan hanya di server yang sama.
+
+---
+
+## Development (mengubah tampilan Vue)
+
+```bash
+docker compose up -d          # backend tetap berjalan di port 8080
+cd frontend
+npm install
+npm run dev                   # buka http://localhost:5173 (hot reload, /api diteruskan ke :8080)
+```
+
+Perubahan kode PHP memerlukan `docker compose up -d --build php` (opcache diset untuk production).
+
+---
+
+## Struktur folder
+
+```
+backend/
+  public/index.php           Satu-satunya entry point PHP + daftar route API
+  src/Core/                  Router, Request, Response, Database (PDO), Session
+  src/Services/              Auth, DocumentAccess (aturan akses), FileStorage, FileTypes, UploadRules, Settings
+  src/Controllers/           Auth, Document, Department, User, Setting
+  database/migrations/       Skema SQL (diterapkan otomatis saat container start)
+  bin/migrate.php            Runner migrasi + pembuatan super admin pertama
+frontend/
+  src/views/                 Halaman (login, dokumen, upload, detail, admin)
+  src/components/            AccessEditor (pengaturan akses), Modal, dll.
+  src/api.js                 Klien API (cookie + CSRF)
+docker/
+  php/                       Dockerfile, php.ini, konfigurasi php-fpm, entrypoint
+  nginx/                     Konfigurasi nginx + header keamanan
+  web/                       Dockerfile frontend (build Vue → nginx)
+```
+
+### Endpoint API
+
+| Method | Path | Akses |
+|---|---|---|
+| POST | `/api/auth/login` · `/api/auth/logout` | publik · login |
+| GET | `/api/auth/me` | publik |
+| PUT | `/api/auth/password` | login |
+| GET/POST | `/api/documents` | login |
+| GET/PUT/DELETE | `/api/documents/{id}` | sesuai hak akses |
+| GET | `/api/documents/{id}/download` · `/preview` | sesuai hak akses |
+| GET | `/api/upload-rules` · `/api/directory` | login |
+| GET/POST/PUT/DELETE | `/api/users[/{id}]` | super admin, admin department |
+| GET/POST/PUT/DELETE | `/api/departments[/{id}]` | super admin |
+| GET/PUT | `/api/settings` | super admin |
+
+---
+
+## Keamanan yang sudah diterapkan
+
+- **SQL injection:** semua query memakai prepared statement PDO (emulasi dimatikan).
+- **Password:** `password_hash()` (bcrypt), rehash otomatis, minimal 8 karakter.
+- **Brute force:** login dikunci 15 menit setelah 5 kali gagal per username / 20 kali per IP.
+- **Session:** cookie HttpOnly + SameSite=Strict, ID diganti saat login, timeout idle, user dibaca ulang dari DB di setiap request (nonaktifkan akun = langsung keluar).
+- **CSRF:** semua request yang mengubah data wajib membawa header `X-CSRF-Token`.
+- **Hak akses dicek di server** untuk setiap endpoint; dokumen yang tidak boleh dilihat dijawab 404 agar keberadaannya tidak bocor.
+- **File upload:**
+  - disimpan di luar web root dengan nama UUID acak, tanpa ekstensi;
+  - tipe isi diperiksa dengan `finfo` (magic bytes), bukan dari ekstensi/browser;
+  - ekstensi berbahaya tidak pernah bisa diizinkan (hanya daftar yang didukung sistem);
+  - ukuran dicek di nginx, PHP, dan aplikasi;
+  - hash SHA-256 disimpan untuk cek integritas.
+- **Download:** lewat PHP (cek izin) lalu dikirim nginx via `X-Accel-Redirect`; lokasi file `internal` tidak bisa dibuka langsung.
+- **Header:** CSP, X-Content-Type-Options, X-Frame-Options, Referrer-Policy.
+- **Database tidak dibuka** ke jaringan luar (hanya bisa diakses container PHP).
+
+### Wajib dilakukan saat production
+
+- [ ] Pasang **HTTPS** (reverse proxy / sertifikat internal), lalu set `SESSION_SECURE=true` di `.env`.
+- [ ] Ganti semua password di `.env` dan password super admin awal.
+- [ ] Jadwalkan **backup** database + file (lihat bagian Backup).
+- [ ] Batasi akses port aplikasi hanya dari jaringan kantor (firewall).
+
+> Catatan: izin **"Hanya lihat"** menyembunyikan tombol unduh dan menolak endpoint download,
+> tetapi file yang bisa di-preview (PDF/gambar) secara teknis tetap bisa disimpan dari browser.
+> Untuk dokumen yang benar-benar rahasia, gunakan visibilitas **Private** atau **Dibagikan** ke orang tertentu.
+
+---
+
+## Rencana tahap berikutnya
+
+- **Tahap 2:** folder per department, audit log (siapa melihat/mengunduh/menghapus), kuota storage per department.
+- **Tahap 3:** versioning dokumen, recycle bin, approval sebelum publish, notifikasi, login LDAP/Active Directory.

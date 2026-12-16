@@ -1,0 +1,29 @@
+# Pipeline GitLab: memastikan kode PHP bebas syntax error dan frontend bisa di-build.
+
+stages:
+  - lint
+  - build
+
+php-lint:
+  stage: lint
+  image: php:8.3-cli-alpine
+  script:
+    - find backend -name '*.php' -print0 | xargs -0 -n1 php -l
+
+frontend-build:
+  stage: build
+  image: node:22-alpine
+  cache:
+    key:
+      files:
+        - frontend/package-lock.json
+    paths:
+      - frontend/node_modules/
+  script:
+    - cd frontend
+    - npm ci --no-audit --no-fund
+    - npm run build
+  artifacts:
+    paths:
+      - frontend/dist/
+    expire_in: 1 week
