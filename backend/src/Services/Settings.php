@@ -14,6 +14,10 @@ final class Settings
         'max_upload_mb' => '20',
         'allowed_extensions' => 'pdf,doc,docx,xls,xlsx,ppt,pptx,jpg,jpeg,png,txt,csv,zip',
         'trash_retention_days' => '30',
+        'company_name' => 'NYTGroup',
+        'logo_file' => '',
+        'icon_file' => '',
+        'branding_version' => '1',
     ];
 
     private static ?array $cache = null;

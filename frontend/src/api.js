@@ -60,6 +60,29 @@ export async function api(path, { method = 'GET', body, query } = {}) {
   return data
 }
 
+// Kirim FormData (mis. upload logo) dengan cookie session dan token CSRF.
+export async function apiForm(path, formData) {
+  let res
+  try {
+    res = await fetch('/api' + path, {
+      method: 'POST',
+      headers: { Accept: 'application/json', ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}) },
+      credentials: 'same-origin',
+      body: formData,
+    })
+  } catch {
+    throw handleFailure(0, null)
+  }
+  let data = null
+  try {
+    data = await res.json()
+  } catch {
+    /* bukan JSON */
+  }
+  if (!res.ok) throw handleFailure(res.status, data)
+  return data
+}
+
 // Upload memakai XMLHttpRequest agar progres bisa ditampilkan.
 export function uploadDocument(formData, onProgress) {
   return new Promise((resolve, reject) => {

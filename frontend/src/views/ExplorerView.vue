@@ -5,12 +5,13 @@ import { useRoute, useRouter } from 'vue-router'
 import { api, uploadDocument } from '../api.js'
 import { session, hasRole } from '../store.js'
 import { clipboard, setClipboard, clearClipboard } from '../clipboard.js'
-import { formatBytes, formatDate } from '../utils.js'
+import { formatBytes, formatDate, folderHex } from '../utils.js'
 import { toast, toastError } from '../toast.js'
 import VisibilityBadge from '../components/VisibilityBadge.vue'
 import ContextMenu from '../components/ContextMenu.vue'
 import PromptModal from '../components/PromptModal.vue'
 import SendEmailModal from '../components/SendEmailModal.vue'
+import FolderStyleModal from '../components/FolderStyleModal.vue'
 
 const DRAG_TYPE = 'application/x-erepo-items'
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform)
@@ -297,6 +298,7 @@ function uploadPage() {
 // ------------------------------------------------------------------ menu klik kanan
 const menu = ref(null)
 const emailDoc = ref(null)
+const styleFolder = ref(null)
 
 function onRowContext(e, item) {
   if (!selection.has(item.key)) {
@@ -317,6 +319,7 @@ function onRowContext(e, item) {
       { label: 'Tempel', shortcut: mod + 'V', action: () => paste(), disabled: !clipboard.items.length },
       { divider: true },
       { label: 'Ganti nama', shortcut: 'F2', action: rename, disabled: !one || !allManageable.value },
+      ...(one && item.type === 'folder' ? [{ label: 'Warna & label…', action: () => (styleFolder.value = item.raw), disabled: !item.raw.can_manage }] : []),
       ...(one && item.type === 'document' ? [
         { label: 'Kirim lewat email…', action: () => (emailDoc.value = item.raw), disabled: !item.raw.permissions.download },
         { label: 'Properti & hak akses', action: () => router.push(`/documents/${item.id}`) },
@@ -569,8 +572,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           <span class="twisty" @click.stop="toggle('department', r.folder.id)">
             {{ r.hasChildren ? (expanded.has('department:' + r.folder.id) ? '▾' : '▸') : '' }}
           </span>
-          <span class="ico-folder"></span>
+          <span class="ico-folder" :style="{ background: folderHex(r.folder) }"></span>
           <span class="tree-label">{{ r.folder.name }}</span>
+          <span v-if="r.folder.label" class="tree-dot" :style="{ background: folderHex(r.folder) }" :title="r.folder.label"></span>
         </div>
       </div>
 
@@ -601,8 +605,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           <span class="twisty" @click.stop="toggle('personal', r.folder.id)">
             {{ r.hasChildren ? (expanded.has('personal:' + r.folder.id) ? '▾' : '▸') : '' }}
           </span>
-          <span class="ico-folder"></span>
+          <span class="ico-folder" :style="{ background: folderHex(r.folder) }"></span>
           <span class="tree-label">{{ r.folder.name }}</span>
+          <span v-if="r.folder.label" class="tree-dot" :style="{ background: folderHex(r.folder) }" :title="r.folder.label"></span>
         </div>
       </div>
     </aside>
@@ -690,9 +695,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
             >
               <td>
                 <div class="name-cell">
-                  <span v-if="item.type === 'folder'" class="ico-folder"></span>
+                  <span v-if="item.type === 'folder'" class="ico-folder" :style="{ background: folderHex(item.raw) }"></span>
                   <span v-else class="ext">{{ item.raw.extension }}</span>
                   <span class="item-name">{{ item.name }}</span>
+                  <span v-if="item.type === 'folder' && item.raw.label" class="folder-label" :style="{ '--c': folderHex(item.raw) }">{{ item.raw.label }}</span>
                 </div>
               </td>
               <td>{{ item.type === 'document' ? item.raw.owner.name : '' }}</td>
@@ -744,6 +750,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     </div>
 
     <SendEmailModal v-if="emailDoc" :doc="emailDoc" @close="emailDoc = null" />
+    <FolderStyleModal v-if="styleFolder" :folder="styleFolder" @close="styleFolder = null" @saved="styleFolder = null; refresh()" />
     <ContextMenu v-if="menu" :x="menu.x" :y="menu.y" :items="menu.items" @close="menu = null" />
     <PromptModal
       v-if="prompt"

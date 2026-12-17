@@ -64,8 +64,12 @@ async function submit() {
   <div class="login-page">
     <section class="login-aside" aria-hidden="true">
       <div class="login-brand">
-        <img src="/favicon.svg" alt="" width="40" height="40" />
-        <span>{{ session.appName }}</span>
+        <span v-if="session.logoUrl" class="login-logo-box"><img :src="session.logoUrl" alt="" /></span>
+        <img v-else src="/favicon.svg" alt="" width="40" height="40" />
+        <span class="brand-text">
+          <strong>{{ session.appName }}</strong>
+          <small v-if="session.companyName">{{ session.companyName }}</small>
+        </span>
       </div>
 
       <!-- Ilustrasi: map department yang terbuka, dengan satu dokumen yang sedang dibagikan -->
@@ -94,9 +98,11 @@ async function submit() {
 
     <section class="login-main">
       <form class="login-card" @submit.prevent="submit">
-        <img class="login-logo" src="/favicon.svg" alt="" width="44" height="44" />
+        <img class="login-logo" :src="session.logoUrl || '/favicon.svg'" alt="" height="44" />
         <h1>Selamat datang</h1>
-        <p class="muted">Masuk dengan akun yang diberikan administrator.</p>
+        <p class="muted">
+          {{ `Masuk ke ${session.appName}${session.companyName ? ' ' + session.companyName : ''} dengan akun yang diberikan administrator.` }}
+        </p>
 
         <div v-if="error" class="alert error" role="alert">{{ error }}</div>
 

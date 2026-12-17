@@ -1,7 +1,7 @@
 <script setup>
 import { onMounted, ref } from 'vue'
-import { api } from '../../api.js'
-import { session } from '../../store.js'
+import { api, apiForm } from '../../api.js'
+import { session, applyBranding } from '../../store.js'
 import { toast, toastError } from '../../toast.js'
 
 const form = ref(null)
@@ -10,6 +10,37 @@ const hardLimit = ref(0)
 const errors = ref({})
 const busy = ref(false)
 const mail = ref(null)
+const branding = ref(null)
+const uploading = ref('')
+
+async function uploadImage(kind, e) {
+  const file = e.target.files[0]
+  e.target.value = ''
+  if (!file) return
+  const fd = new FormData()
+  fd.append(kind, file)
+  await sendBranding(kind, fd, kind === 'logo' ? 'Logo diperbarui.' : 'Ikon diperbarui.')
+}
+
+async function removeImage(kind) {
+  const fd = new FormData()
+  fd.append('remove_' + kind, '1')
+  await sendBranding(kind, fd, kind === 'logo' ? 'Logo dikembalikan ke bawaan.' : 'Ikon dikembalikan ke bawaan.')
+}
+
+async function sendBranding(kind, fd, message) {
+  uploading.value = kind
+  try {
+    const res = await apiForm('/settings/branding', fd)
+    branding.value = res.data.branding
+    applyBranding(res.data.branding)
+    toast(message)
+  } catch (e) {
+    toastError(e.errors?.[kind] ? { message: e.errors[kind] } : e)
+  } finally {
+    uploading.value = ''
+  }
+}
 const testing = ref(false)
 
 async function testEmail() {
@@ -26,11 +57,13 @@ async function testEmail() {
 function apply(data) {
   form.value = {
     app_name: data.app_name,
+    company_name: data.company_name,
     max_upload_mb: data.max_upload_mb,
     allowed_extensions: [...data.allowed_extensions],
     trash_retention_days: data.trash_retention_days,
   }
   mail.value = data.mail
+  branding.value = data.branding
   types.value = data.supported_types
   hardLimit.value = data.hard_limit_mb
 }
@@ -49,8 +82,7 @@ async function save() {
   try {
     const res = await api('/settings', { method: 'PUT', body: form.value })
     apply(res.data)
-    session.appName = res.data.app_name
-    document.title = res.data.app_name
+    applyBranding(res.data.branding)
     toast('Pengaturan disimpan.')
   } catch (e) {
     errors.value = e.errors || {}
@@ -70,11 +102,60 @@ async function save() {
       </div>
     </header>
 
+    <section v-if="branding" class="card brand-card">
+      <header class="panel-head">
+        <h2>Logo &amp; ikon</h2>
+        <span class="muted">PNG, JPG, WEBP, atau SVG. Maksimal 2 MB.</span>
+      </header>
+      <div class="brand-grid">
+        <div class="brand-item">
+          <div class="brand-preview wide">
+            <img v-if="branding.logo_url" :src="branding.logo_url" alt="Logo saat ini" />
+            <span v-else class="muted">Logo bawaan</span>
+          </div>
+          <div>
+            <strong>Logo</strong>
+            <p class="muted small">Tampil di menu samping dan halaman login. Disarankan latar transparan, tinggi minimal 80 px.</p>
+            <div class="brand-actions">
+              <label class="btn sm">
+                {{ uploading === 'logo' ? 'Mengunggah…' : branding.logo_url ? 'Ganti logo' : 'Unggah logo' }}
+                <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden @change="uploadImage('logo', $event)" />
+              </label>
+              <button v-if="branding.logo_url" class="btn sm danger" @click="removeImage('logo')">Kembalikan bawaan</button>
+            </div>
+          </div>
+        </div>
+        <div class="brand-item">
+          <div class="brand-preview square">
+            <img :src="branding.icon_url || '/favicon.svg'" alt="Ikon saat ini" />
+          </div>
+          <div>
+            <strong>Ikon tab browser</strong>
+            <p class="muted small">Gambar persegi, misalnya 64 × 64 px. Tampil di tab browser dan bookmark.</p>
+            <div class="brand-actions">
+              <label class="btn sm">
+                {{ uploading === 'icon' ? 'Mengunggah…' : branding.icon_url ? 'Ganti ikon' : 'Unggah ikon' }}
+                <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden @change="uploadImage('icon', $event)" />
+              </label>
+              <button v-if="branding.icon_url" class="btn sm danger" @click="removeImage('icon')">Kembalikan bawaan</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <form v-if="form" class="card form" @submit.prevent="save">
       <label>
         Nama aplikasi
         <input v-model="form.app_name" maxlength="100" required />
         <span v-if="errors.app_name" class="field-error">{{ errors.app_name }}</span>
+      </label>
+
+      <label>
+        Nama perusahaan
+        <input v-model="form.company_name" maxlength="100" required />
+        <small class="muted">Tampil di bawah nama aplikasi, di halaman login, dan di menu samping.</small>
+        <span v-if="errors.company_name" class="field-error">{{ errors.company_name }}</span>
       </label>
 
       <label>

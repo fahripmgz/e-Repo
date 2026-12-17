@@ -15,6 +15,7 @@ use App\Core\HttpException;
  *
  * Yang bisa melihat / memulihkan / menghapus permanen sebuah item di Sampah:
  *  - user yang menghapusnya
+ *  - pemilik dokumen
  *  - super admin
  *  - admin department untuk item di ruang department-nya
  * Item lebih lama dari "trash_retention_days" dihapus permanen otomatis.
@@ -30,6 +31,18 @@ final class Trash
 
     public static function trashDocument(array $user, int $documentId): void
     {
+        $doc = Database::fetch('SELECT owner_id, title FROM documents WHERE id = :id', ['id' => $documentId]);
+        if ($doc !== null) {
+            Notifications::create(
+                [(int) $doc['owner_id']],
+                'trash',
+                $user['name'] . ' memindahkan "' . $doc['title'] . '" ke Sampah',
+                'Anda masih bisa memulihkannya dari menu Sampah selama ' . self::retentionDays() . ' hari.',
+                null,
+                $documentId,
+                $user['id']
+            );
+        }
         Database::execute(
             'UPDATE documents
                 SET deleted_at = NOW(), deleted_by = :u, trash_id = :t, trash_root = 1
@@ -44,6 +57,21 @@ final class Trash
         $ids = Folders::descendantIds($folder['id']);
         $trashId = self::uuid();
         [$in, $params] = Database::inClause('f', $ids);
+
+        // Beri tahu pemilik dokumen di dalam folder (selain yang menghapus).
+        $owners = array_column(Database::fetchAll(
+            "SELECT DISTINCT owner_id FROM documents WHERE folder_id IN ($in) AND deleted_at IS NULL",
+            $params
+        ), 'owner_id');
+        Notifications::create(
+            $owners,
+            'trash',
+            $user['name'] . ' memindahkan folder "' . $folder['name'] . '" ke Sampah',
+            'Dokumen Anda di dalam folder ini ikut dipindahkan. Masih bisa dipulihkan selama ' . self::retentionDays() . ' hari.',
+            null,
+            null,
+            $user['id']
+        );
 
         Database::transaction(static function () use ($user, $folder, $trashId, $in, $params) {
             Database::execute(
@@ -113,7 +141,7 @@ final class Trash
     {
         $item = self::findRoot($user, $type, $id);
 
-        Database::transaction(static function () use ($type, $item) {
+        Database::transaction(static function () use ($type, $item, $user) {
             if ($type === 'document') {
                 // Kembalikan ke folder asal bila folder itu masih ada; jika tidak, ke root ruangnya.
                 if ($item['folder_id'] !== null && Folders::find((int) $item['folder_id']) === null) {
@@ -133,6 +161,19 @@ final class Trash
                     ['p' => $target['folder_id'], 'n' => $name, 'id' => $item['id']]
                 );
             }
+
+            $owners = array_column(Database::fetchAll(
+                'SELECT DISTINCT owner_id FROM documents WHERE trash_id = :t', ['t' => $item['trash_id']]
+            ), 'owner_id');
+            Notifications::create(
+                $owners,
+                'restore',
+                '"' . $item[$type === 'document' ? 'title' : 'name'] . '" dipulihkan dari Sampah',
+                null,
+                $type === 'document' ? '/documents/' . $item['id'] : null,
+                $type === 'document' ? (int) $item['id'] : null,
+                $user['id']
+            );
 
             $clear = 'SET deleted_at = NULL, deleted_by = NULL, trash_id = NULL, trash_root = 0 WHERE trash_id = :t';
             Database::execute("UPDATE folders $clear", ['t' => $item['trash_id']]);
@@ -227,6 +268,11 @@ final class Trash
         }
         $sql = "($alias.deleted_by = :{$prefix}u";
         $params = ["{$prefix}u" => $user['id']];
+        if ($alias === 'd') {
+            // Pemilik dokumen selalu bisa melihat & memulihkan dokumennya dari Sampah.
+            $sql .= " OR $alias.owner_id = :{$prefix}o";
+            $params["{$prefix}o"] = $user['id'];
+        }
         if ($user['role'] === 'dept_admin') {
             $sql .= " OR ($alias.space = 'department' AND $alias.department_id = :{$prefix}d)";
             $params["{$prefix}d"] = $user['department_id'];

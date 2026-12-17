@@ -5,6 +5,8 @@ import { session, logout, hasRole } from './store.js'
 import { ROLES } from './utils.js'
 import ToastHost from './components/ToastHost.vue'
 import Icon from './components/Icon.vue'
+import NotificationBell from './components/NotificationBell.vue'
+import { notifications } from './notifications.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -31,9 +33,14 @@ async function doLogout() {
 
   <div v-else-if="session.user" class="shell">
     <aside class="sidebar">
-      <div class="brand">
-        <img src="/favicon.svg" alt="" width="34" height="34" />
-        <span>{{ session.appName }}</span>
+      <div class="brand" :class="{ 'has-logo': session.logoUrl }">
+        <img v-if="session.logoUrl" :src="session.logoUrl" alt="" class="brand-logo" />
+        <img v-else src="/favicon.svg" alt="" width="34" height="34" />
+        <span class="brand-text">
+          <strong>{{ session.appName }}</strong>
+          <small v-if="session.companyName">{{ session.companyName }}</small>
+        </span>
+        <NotificationBell />
       </div>
 
       <nav>
@@ -41,6 +48,10 @@ async function doLogout() {
         <router-link to="/explorer" class="nav-item"><Icon name="folder" /> Folder dokumen</router-link>
         <router-link to="/documents" class="nav-item"><Icon name="search" /> Cari dokumen</router-link>
         <router-link to="/upload" class="nav-item"><Icon name="upload" /> Upload</router-link>
+        <router-link to="/inbox" class="nav-item">
+          <Icon name="inbox" /> Inbox
+          <span v-if="notifications.unread" class="nav-count">{{ notifications.unread > 99 ? '99+' : notifications.unread }}</span>
+        </router-link>
         <router-link to="/trash" class="nav-item"><Icon name="trash" /> Sampah</router-link>
 
         <template v-if="hasRole('super_admin', 'dept_admin')">

@@ -24,6 +24,8 @@ final class Folders
     public const SPACES = ['department', 'personal'];
     public const MAX_DEPTH = 10;
     public const MAX_NAME = 150;
+    public const COLORS = ['manila', 'teal', 'blue', 'green', 'red', 'orange', 'purple', 'gray'];
+    public const MAX_LABEL = 30;
 
     public static function find(int $id): ?array
     {
@@ -231,6 +233,8 @@ final class Folders
             'name' => $folder['name'],
             'space' => $folder['space'],
             'department_id' => $folder['department_id'],
+            'color' => $folder['color'] ?? null,
+            'label' => $folder['label'] ?? null,
             'created_at' => $folder['created_at'],
             'updated_at' => $folder['updated_at'],
             'can_manage' => self::canManage($user, $folder),

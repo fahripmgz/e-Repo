@@ -20,6 +20,30 @@ export const VISIBILITY = {
   public: { label: 'Publik', hint: 'Semua user di aplikasi ini' },
 }
 
+export function timeAgo(value) {
+  if (!value) return ''
+  const d = new Date(value.replace(' ', 'T'))
+  const s = Math.round((Date.now() - d.getTime()) / 1000)
+  if (s < 60) return 'baru saja'
+  if (s < 3600) return `${Math.floor(s / 60)} menit lalu`
+  if (s < 86400) return `${Math.floor(s / 3600)} jam lalu`
+  if (s < 7 * 86400) return `${Math.floor(s / 86400)} hari lalu`
+  return formatDate(value)
+}
+
+// Warna folder (kunci disimpan di server, hex hanya untuk tampilan).
+export const FOLDER_COLORS = {
+  manila: { label: 'Manila', hex: '#e2ae3a' },
+  teal: { label: 'Teal', hex: '#0b6e69' },
+  blue: { label: 'Biru', hex: '#2f6fd6' },
+  green: { label: 'Hijau', hex: '#2e8b57' },
+  red: { label: 'Merah', hex: '#c9372c' },
+  orange: { label: 'Oranye', hex: '#e07a1f' },
+  purple: { label: 'Ungu', hex: '#7a4fc4' },
+  gray: { label: 'Abu-abu', hex: '#6c7a91' },
+}
+export const folderHex = (f) => (FOLDER_COLORS[f?.color] || FOLDER_COLORS.manila).hex
+
 export const ROLES = {
   super_admin: 'Super Admin',
   dept_admin: 'Admin Department',

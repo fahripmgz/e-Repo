@@ -214,6 +214,10 @@ final class ClipboardController
     private function copyFolderInto(array $user, array $folder, array $target): void
     {
         $newId = Folders::create($user, $target, $folder['name']);
+        Database::execute(
+            'UPDATE folders SET color = :c, label = :l WHERE id = :id',
+            ['c' => $folder['color'] ?? null, 'l' => $folder['label'] ?? null, 'id' => $newId]
+        );
         $inner = [
             'space' => $target['space'],
             'department_id' => $target['department_id'],

@@ -98,15 +98,40 @@ final class FolderController
         Response::json(['data' => Folders::present(Folders::find($id), $user)], 201);
     }
 
-    /** PUT /api/folders/{id} {name} — ganti nama */
+    /** PUT /api/folders/{id} {name?, color?, label?} — ganti nama, warna, dan/atau label */
     public function update(Request $request): void
     {
         $user = Auth::require();
         $folder = $this->findManageable($user, $request->param('id'));
-        $name = Folders::validateName($request->string('name'));
 
-        $name = Folders::uniqueName(self::parentTarget($folder), $name, $folder['id']);
-        Database::execute('UPDATE folders SET name = :n WHERE id = :id', ['n' => $name, 'id' => $folder['id']]);
+        $name = $folder['name'];
+        if ($request->has('name')) {
+            $name = Folders::validateName($request->string('name'));
+            $name = Folders::uniqueName(self::parentTarget($folder), $name, $folder['id']);
+        }
+
+        $color = $folder['color'];
+        if ($request->has('color')) {
+            $color = $request->string('color');
+            $color = $color === '' || $color === 'manila' ? null : $color;
+            if ($color !== null && !in_array($color, Folders::COLORS, true)) {
+                throw HttpException::validation(['color' => 'Warna folder tidak dikenal.']);
+            }
+        }
+
+        $label = $folder['label'];
+        if ($request->has('label')) {
+            $label = trim(preg_replace('/[[:cntrl:]]/u', '', $request->string('label')) ?? '');
+            if (mb_strlen($label) > Folders::MAX_LABEL) {
+                throw HttpException::validation(['label' => 'Label maksimal ' . Folders::MAX_LABEL . ' karakter.']);
+            }
+            $label = $label === '' ? null : $label;
+        }
+
+        Database::execute(
+            'UPDATE folders SET name = :n, color = :c, label = :l WHERE id = :id',
+            ['n' => $name, 'c' => $color, 'l' => $label, 'id' => $folder['id']]
+        );
 
         Response::json(['data' => Folders::present(Folders::find($folder['id']), $user)]);
     }

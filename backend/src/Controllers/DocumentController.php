@@ -16,6 +16,7 @@ use App\Services\FileTypes;
 use App\Services\Folders;
 use App\Services\Mailer;
 use App\Services\Notifier;
+use App\Services\Notifications;
 use App\Services\Trash;
 use App\Services\UploadRules;
 use App\Services\Validator;
@@ -153,8 +154,8 @@ final class DocumentController
             throw $e;
         }
 
-        if ($meta['notify'] && $meta['visibility'] === 'shared') {
-            Notifier::documentShared($user, ['id' => $id, 'title' => $meta['title']], $meta['shares'], $meta['note']);
+        if ($meta['visibility'] === 'shared') {
+            Notifier::documentShared($user, ['id' => $id, 'title' => $meta['title']], $meta['shares'], $meta['note'], $meta['notify']);
         }
 
         [$doc, $perm] = DocumentAccess::load($user, $id);
@@ -201,9 +202,7 @@ final class DocumentController
             $this->replaceShares($id, $meta['visibility'] === 'shared' ? $meta['shares'] : []);
         });
 
-        if ($meta['notify']) {
-            Notifier::documentShared($user, ['id' => $id, 'title' => $meta['title']], $added, $meta['note']);
-        }
+        Notifier::documentShared($user, ['id' => $id, 'title' => $meta['title']], $added, $meta['note'], $meta['notify']);
 
         [$doc, $perm] = DocumentAccess::load($user, $id);
         $data = self::present($doc, $perm);
@@ -344,6 +343,22 @@ final class DocumentController
         if (!$ok) {
             throw new HttpException(502, 'Email gagal dikirim. Coba lagi atau hubungi administrator.');
         }
+
+        // Penerima yang juga user aplikasi ikut mendapat notifikasi di Inbox.
+        [$in, $params] = Database::inClause('e', $emails);
+        $internal = array_column(Database::fetchAll(
+            "SELECT id FROM users WHERE is_active = 1 AND LOWER(email) IN ($in)",
+            $params
+        ), 'id');
+        Notifications::create(
+            $internal,
+            'email',
+            $user['name'] . ' mengirim "' . $title . '" ke email Anda',
+            $message !== '' ? "Pesan: $message" : 'Dokumen dikirim sebagai lampiran email.',
+            null,
+            (int) $doc['id'],
+            $user['id']
+        );
         Response::json(['message' => 'Dokumen dikirim ke ' . count($emails) . ' penerima.']);
     }
 

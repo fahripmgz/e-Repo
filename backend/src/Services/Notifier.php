@@ -17,14 +17,33 @@ final class Notifier
      * @param array{id: int, title: string} $doc
      * @param list<array{type: string, id: int, permission: string}> $newShares target yang BARU ditambahkan
      */
-    public static function documentShared(array $sharer, array $doc, array $newShares, string $note = ''): void
+    public static function documentShared(array $sharer, array $doc, array $newShares, string $note = '', bool $sendEmail = true): void
     {
-        if ($newShares === [] || !Mailer::enabled()) {
+        if ($newShares === []) {
+            return;
+        }
+        $recipients = self::recipients($newShares, $sharer['id']);
+        if ($recipients === []) {
             return;
         }
 
-        $recipients = self::recipients($newShares, $sharer['id']);
-        if ($recipients === []) {
+        // Notifikasi di aplikasi selalu dibuat.
+        foreach (['download', 'view'] as $perm) {
+            $ids = array_column(array_filter($recipients, static fn ($r) => $r['permission'] === $perm), 'id');
+            Notifications::create(
+                $ids,
+                'share',
+                $sharer['name'] . ' membagikan "' . $doc['title'] . '"',
+                ($perm === 'download' ? 'Anda bisa melihat dan mengunduh dokumen ini.' : 'Anda bisa melihat dokumen ini.')
+                    . ($note !== '' ? "\nPesan: $note" : ''),
+                '/documents/' . $doc['id'],
+                (int) $doc['id'],
+                $sharer['id']
+            );
+        }
+
+        $recipients = array_values(array_filter($recipients, static fn ($r) => !empty($r['email'])));
+        if (!$sendEmail || !Mailer::enabled() || $recipients === []) {
             return;
         }
 
@@ -58,7 +77,7 @@ final class Notifier
     }
 
     /**
-     * Penerima unik (user aktif yang punya email). Izin "download" menang atas "view".
+     * Penerima unik (user aktif). Izin "download" menang atas "view".
      *
      * @return list<array{id: int, name: string, email: string, permission: string}>
      */
@@ -84,14 +103,12 @@ final class Notifier
         foreach ($shares as $share) {
             if ($share['type'] === 'user') {
                 $rows = Database::fetchAll(
-                    "SELECT id, name, email FROM users
-                      WHERE id = :id AND is_active = 1 AND email IS NOT NULL AND email <> ''",
+                    'SELECT id, name, email FROM users WHERE id = :id AND is_active = 1',
                     ['id' => $share['id']]
                 );
             } else {
                 $rows = Database::fetchAll(
-                    "SELECT id, name, email FROM users
-                      WHERE department_id = :d AND is_active = 1 AND email IS NOT NULL AND email <> ''",
+                    'SELECT id, name, email FROM users WHERE department_id = :d AND is_active = 1',
                     ['d' => $share['id']]
                 );
             }

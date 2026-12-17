@@ -12,6 +12,7 @@ use App\Controllers\AuthController;
 use App\Controllers\ClipboardController;
 use App\Controllers\DashboardController;
 use App\Controllers\FolderController;
+use App\Controllers\NotificationController;
 use App\Controllers\DepartmentController;
 use App\Controllers\DocumentController;
 use App\Controllers\SettingController;
@@ -74,6 +75,16 @@ $router->delete('/api/users/{id}', [UserController::class, 'destroy']);
 $router->get('/api/settings', [SettingController::class, 'show']);
 $router->put('/api/settings', [SettingController::class, 'update']);
 $router->post('/api/settings/test-email', [SettingController::class, 'testEmail']);
+$router->post('/api/settings/branding', [SettingController::class, 'branding']);
+$router->get('/api/branding/logo', [SettingController::class, 'logo']);
+$router->get('/api/branding/icon', [SettingController::class, 'icon']);
+
+// Notifikasi
+$router->get('/api/notifications', [NotificationController::class, 'index']);
+$router->get('/api/notifications/unread-count', [NotificationController::class, 'unreadCount']);
+$router->post('/api/notifications/read', [NotificationController::class, 'markRead']);
+$router->post('/api/notifications/clear-read', [NotificationController::class, 'clearRead']);
+$router->delete('/api/notifications/{id}', [NotificationController::class, 'destroy']);
 
 // Sampah
 $router->get('/api/trash', [TrashController::class, 'index']);

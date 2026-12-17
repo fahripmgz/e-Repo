@@ -25,6 +25,9 @@ dengan pengaturan siapa yang boleh melihat dan mengunduh setiap dokumen.
 | Dashboard | Ringkasan jumlah & ukuran dokumen, aktivitas upload 30 hari, jenis file, isi tiap department ("lemari arsip"), dan dokumen terbaru — dihitung hanya dari dokumen yang boleh dilihat user |
 | Sampah | Dokumen/folder yang dihapus masuk Sampah dulu; bisa dipulihkan ke lokasi asal atau dihapus permanen. Otomatis dihapus permanen setelah masa simpan (bawaan 30 hari, diatur Super Admin) |
 | Email | Notifikasi otomatis ke penerima saat dokumen dibagikan, dan kirim dokumen sebagai lampiran email (butuh izin unduh) |
+| Branding | Super Admin mengganti logo, ikon tab browser, nama aplikasi, dan nama perusahaan dari menu Pengaturan |
+| Notifikasi & Inbox | Lonceng notifikasi dengan jumlah belum dibaca, dan halaman Inbox per user (dibagikan, dikirim lewat email, dipindah ke Sampah, dipulihkan) |
+| Warna & label folder | Klik kanan folder → Warna & label: 8 pilihan warna dan label singkat (mis. Penting, Rahasia) |
 | Folder Dokumen | Pohon folder per department + **Folder Saya** (pribadi), breadcrumb, maks. 10 tingkat |
 | Copy / Cut / Paste | Dokumen dan folder (folder disalin beserta isinya), lewat tombol, klik kanan, atau Ctrl/⌘ + C / X / V |
 | Drag & drop | Seret dokumen/folder ke folder lain untuk memindah (tahan Ctrl / ⌥ Option untuk menyalin); seret file **atau folder** dari Finder/Explorer untuk upload |
@@ -197,7 +200,9 @@ docker/
 | PUT | `/api/documents/{id}/rename` | pengelola dokumen |
 | POST | `/api/documents/{id}/email` | izin unduh |
 | GET | `/api/trash` · POST `/api/trash/restore` · `/purge` · `/empty` | penghapus, admin department, super admin |
-| POST | `/api/settings/test-email` | super admin |
+| POST | `/api/settings/test-email` · `/api/settings/branding` | super admin |
+| GET | `/api/branding/logo` · `/api/branding/icon` | publik |
+| GET | `/api/notifications` · `/unread-count` · POST `/read` · `/clear-read` · DELETE `/{id}` | login |
 | GET | `/api/dashboard` | login |
 | GET | `/api/explorer?space=&department_id=&folder_id=` | login |
 | GET/POST | `/api/folders` | login (sesuai ruang) |

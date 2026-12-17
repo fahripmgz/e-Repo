@@ -10,6 +10,7 @@ use App\Core\Request;
 use App\Core\Response;
 use App\Core\Session;
 use App\Services\Auth;
+use App\Services\Branding;
 use App\Services\Settings;
 use App\Services\Validator;
 
@@ -86,6 +87,7 @@ final class AuthController
             'user' => $user ? Auth::publicUser($user) : null,
             'csrf_token' => $user ? Session::csrfToken() : null,
             'app_name' => Settings::get('app_name'),
+            'branding' => Branding::info(),
         ]);
     }
 
