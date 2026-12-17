@@ -10,6 +10,7 @@ require dirname(__DIR__) . '/src/bootstrap.php';
 
 use App\Controllers\AuthController;
 use App\Controllers\ClipboardController;
+use App\Controllers\DashboardController;
 use App\Controllers\FolderController;
 use App\Controllers\DepartmentController;
 use App\Controllers\DocumentController;
@@ -46,6 +47,8 @@ $router->get('/api/documents/{id}/preview', [DocumentController::class, 'preview
 $router->put('/api/documents/{id}/rename', [DocumentController::class, 'rename']);
 $router->get('/api/upload-rules', [DocumentController::class, 'uploadRules']);
 $router->get('/api/directory', [UserController::class, 'directory']);
+
+$router->get('/api/dashboard', [DashboardController::class, 'index']);
 
 // Folder & explorer
 $router->get('/api/folders', [FolderController::class, 'tree']);

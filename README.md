@@ -22,6 +22,7 @@ dengan pengaturan siapa yang boleh melihat dan mengunduh setiap dokumen.
 | Izin | "Hanya lihat" atau "Lihat & unduh" |
 | Daftar dokumen | Tab: Semua, Dokumen Saya, Department Saya, Dibagikan ke Saya, Publik + pencarian |
 | Preview | PDF, JPG, PNG, TXT langsung di browser |
+| Dashboard | Ringkasan jumlah & ukuran dokumen, aktivitas upload 30 hari, jenis file, isi tiap department ("lemari arsip"), dan dokumen terbaru — dihitung hanya dari dokumen yang boleh dilihat user |
 | Folder Dokumen | Pohon folder per department + **Folder Saya** (pribadi), breadcrumb, maks. 10 tingkat |
 | Copy / Cut / Paste | Dokumen dan folder (folder disalin beserta isinya), lewat tombol, klik kanan, atau Ctrl/⌘ + C / X / V |
 | Drag & drop | Seret dokumen/folder ke folder lain untuk memindah (tahan Ctrl / ⌥ Option untuk menyalin); seret file **atau folder** dari Finder/Explorer untuk upload |
@@ -179,6 +180,7 @@ docker/
 | GET | `/api/documents/{id}/download` · `/preview` | sesuai hak akses |
 | GET | `/api/upload-rules` · `/api/directory` | login |
 | PUT | `/api/documents/{id}/rename` | pengelola dokumen |
+| GET | `/api/dashboard` | login |
 | GET | `/api/explorer?space=&department_id=&folder_id=` | login |
 | GET/POST | `/api/folders` | login (sesuai ruang) |
 | PUT/DELETE | `/api/folders/{id}` | pengelola folder |

@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { session, logout, hasRole } from './store.js'
 import { ROLES } from './utils.js'
 import ToastHost from './components/ToastHost.vue'
+import Icon from './components/Icon.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -31,44 +32,37 @@ async function doLogout() {
   <div v-else-if="session.user" class="shell">
     <aside class="sidebar">
       <div class="brand">
-        <img src="/favicon.svg" alt="" width="30" height="30" />
+        <img src="/favicon.svg" alt="" width="34" height="34" />
         <span>{{ session.appName }}</span>
       </div>
 
       <nav>
-        <p class="nav-label">Dokumen</p>
-        <router-link to="/explorer" class="nav-item">
-          <span class="ico">▣</span> Folder Dokumen
-        </router-link>
-        <router-link to="/documents" class="nav-item">
-          <span class="ico">▤</span> Semua &amp; Pencarian
-        </router-link>
-        <router-link to="/upload" class="nav-item">
-          <span class="ico">⤒</span> Upload Dokumen
-        </router-link>
+        <router-link to="/dashboard" class="nav-item"><Icon name="dashboard" /> Dashboard</router-link>
+        <router-link to="/explorer" class="nav-item"><Icon name="folder" /> Folder dokumen</router-link>
+        <router-link to="/documents" class="nav-item"><Icon name="search" /> Cari dokumen</router-link>
+        <router-link to="/upload" class="nav-item"><Icon name="upload" /> Upload</router-link>
 
         <template v-if="hasRole('super_admin', 'dept_admin')">
           <p class="nav-label">Administrasi</p>
-          <router-link to="/admin/users" class="nav-item"><span class="ico">☺</span> User</router-link>
+          <router-link to="/admin/users" class="nav-item"><Icon name="users" /> User</router-link>
           <router-link v-if="hasRole('super_admin')" to="/admin/departments" class="nav-item">
-            <span class="ico">▦</span> Department
+            <Icon name="building" /> Department
           </router-link>
           <router-link v-if="hasRole('super_admin')" to="/admin/settings" class="nav-item">
-            <span class="ico">⚙</span> Pengaturan
+            <Icon name="settings" /> Pengaturan
           </router-link>
         </template>
       </nav>
 
       <div class="me">
-        <div class="avatar">{{ initials }}</div>
-        <div class="me-info">
-          <strong>{{ session.user.name }}</strong>
-          <small>{{ ROLES[session.user.role] }} · {{ session.user.department.code }}</small>
-        </div>
-        <div class="me-actions">
-          <router-link to="/account" title="Akun saya">Akun</router-link>
-          <button class="link" @click="doLogout">Keluar</button>
-        </div>
+        <router-link to="/account" class="me-link" title="Akun saya">
+          <span class="avatar">{{ initials }}</span>
+          <span class="me-info">
+            <strong>{{ session.user.name }}</strong>
+            <small>{{ ROLES[session.user.role] }}, {{ session.user.department.code }}</small>
+          </span>
+        </router-link>
+        <button class="icon-btn" title="Keluar" aria-label="Keluar" @click="doLogout"><Icon name="logout" /></button>
       </div>
     </aside>
 

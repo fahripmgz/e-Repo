@@ -16,5 +16,7 @@ export default defineConfig({
   },
   build: {
     sourcemap: false,
+    // Jangan sisipkan font/gambar sebagai data: URI, agar lolos Content-Security-Policy.
+    assetsInlineLimit: 0,
   },
 })

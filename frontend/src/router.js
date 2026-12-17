@@ -4,7 +4,8 @@ import { setUnauthorizedHandler } from './api.js'
 
 const routes = [
   { path: '/login', name: 'login', component: () => import('./views/LoginView.vue'), meta: { public: true } },
-  { path: '/', redirect: '/explorer' },
+  { path: '/', redirect: '/dashboard' },
+  { path: '/dashboard', name: 'dashboard', component: () => import('./views/DashboardView.vue') },
   { path: '/explorer', name: 'explorer', component: () => import('./views/ExplorerView.vue') },
   { path: '/documents', name: 'documents', component: () => import('./views/DocumentsView.vue') },
   { path: '/documents/:id(\\d+)', name: 'document', component: () => import('./views/DocumentDetailView.vue') },
@@ -28,7 +29,7 @@ const routes = [
     component: () => import('./views/admin/SettingsView.vue'),
     meta: { roles: ['super_admin'] },
   },
-  { path: '/:pathMatch(.*)*', redirect: '/explorer' },
+  { path: '/:pathMatch(.*)*', redirect: '/dashboard' },
 ]
 
 const router = createRouter({
@@ -41,10 +42,10 @@ const router = createRouter({
 router.beforeEach(async (to) => {
   await loadSession()
   if (!to.meta.public && !session.user) {
-    return { name: 'login', query: !['/', '/explorer'].includes(to.fullPath) ? { redirect: to.fullPath } : {} }
+    return { name: 'login', query: !['/', '/dashboard'].includes(to.fullPath) ? { redirect: to.fullPath } : {} }
   }
-  if (to.name === 'login' && session.user) return { name: 'explorer' }
-  if (to.meta.roles && !to.meta.roles.includes(session.user.role)) return { name: 'explorer' }
+  if (to.name === 'login' && session.user) return { name: 'dashboard' }
+  if (to.meta.roles && !to.meta.roles.includes(session.user.role)) return { name: 'dashboard' }
 })
 
 setUnauthorizedHandler(() => {
