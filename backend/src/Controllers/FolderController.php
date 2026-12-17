@@ -51,11 +51,19 @@ final class FolderController
 
         [$visible, $paramsV] = DocumentAccess::visibleSql($user);
         [$locD, $paramsD] = Folders::locationSql($target, 'd', 'ld');
+        $docWhere = "$visible AND $locD AND d.folder_id <=> :folder";
+        $docParams = $paramsV + $paramsD + ['folder' => $target['folder_id']];
+
+        // Dokumen dimuat bertahap agar folder berisi ribuan dokumen tetap cepat.
+        $limit = min(500, max(20, (int) $request->query('limit', '200')));
+        $offset = max(0, (int) $request->query('offset', '0'));
+        $docTotal = (int) Database::value("SELECT COUNT(*) FROM documents d WHERE $docWhere", $docParams);
         $docs = Database::fetchAll(
             'SELECT ' . DocumentAccess::SELECT_COLUMNS . ' FROM documents d ' . DocumentAccess::JOINS . "
-              WHERE $visible AND $locD AND d.folder_id <=> :folder
-              ORDER BY d.title",
-            $paramsV + $paramsD + ['folder' => $target['folder_id']]
+              WHERE $docWhere
+              ORDER BY d.title, d.id
+              LIMIT $limit OFFSET $offset",
+            $docParams
         );
 
         $shareMap = DocumentAccess::sharePermissionsFor($user, array_map(static fn ($r) => (int) $r['id'], $docs));
@@ -69,6 +77,8 @@ final class FolderController
                 $f = Folders::normalize($r);
                 return Folders::present($f, $user) + ['subfolder_count' => (int) $r['subfolder_count']];
             }, $folders),
+            'documents_total' => $docTotal,
+            'documents_offset' => $offset,
             'documents' => array_map(
                 static fn ($row) => DocumentController::present(
                     $row,

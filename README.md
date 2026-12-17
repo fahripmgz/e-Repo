@@ -145,13 +145,31 @@ Simpan hasil backup di lokasi lain (NAS / server lain), bukan hanya di server ya
 Bawaan docker-compose menyertakan **Mailpit**: semua email dari aplikasi tertangkap dan bisa dilihat di
 `http://localhost:8025` (tidak benar-benar terkirim). Cocok untuk uji coba.
 
-Untuk mengirim sungguhan, isi bagian `MAIL_*` di `.env` dengan SMTP perusahaan lalu jalankan `docker compose up -d`.
-Cek dari menu **Pengaturan → Kirim email uji ke saya** (akun super admin harus punya alamat email).
+Untuk mengirim sungguhan, ada dua cara:
+
+1. **Dari aplikasi (disarankan):** menu **Pengaturan → Email → Atur di sini**. Isi host, port, enkripsi, username,
+   password, dan alamat pengirim (ada isian cepat untuk Office 365, Google Workspace, Zoho, cPanel), lalu
+   **Simpan** dan **Kirim email uji ke saya**. Password disimpan terenkripsi (libsodium) dan tidak pernah dikirim ke browser.
+2. **Dari `.env`:** isi `MAIL_*`, pilih **Ikuti file .env server**, lalu `docker compose up -d`.
+
+Kunci enkripsi diambil dari `APP_KEY` di `.env` (buat dengan `openssl rand -base64 32`). Jika kosong, kunci acak
+dibuat otomatis di volume penyimpanan (`.app_key`). Jika kunci hilang, cukup isi ulang password SMTP.
 
 - Notifikasi berbagi dikirim ke user aktif yang punya email; penerima lama tidak dikirimi ulang.
 - Kirim dokumen lewat email: maks. 10 penerima, ukuran lampiran maks. `MAIL_MAX_ATTACHMENT_MB`,
   bisa dibatasi ke domain tertentu dengan `MAIL_ALLOWED_DOMAINS`. Semua pengiriman tercatat di tabel `email_logs`.
-- Password SMTP disimpan di `.env`, tidak di database.
+- Akun super admin harus punya alamat email untuk menerima email uji.
+
+## Pengujian sebelum live
+
+Rangkaian uji otomatis (122 uji: fungsional + keamanan) ada di `tests/api_test.py`, hanya butuh Python 3:
+
+```bash
+BASE_URL=http://localhost:8765 ADMIN_USER=superadmin ADMIN_PASS='password-super-admin' python3 tests/api_test.py
+```
+
+Skrip membuat department & user uji, menguji semua modul, lalu menghapus datanya kembali.
+Jalankan maksimal 2x per 15 menit dari IP yang sama (ada uji brute force yang memicu penguncian login).
 
 ## Development (mengubah tampilan Vue)
 
@@ -219,6 +237,7 @@ docker/
 - **SQL injection:** semua query memakai prepared statement PDO (emulasi dimatikan).
 - **Password:** `password_hash()` (bcrypt), rehash otomatis, minimal 8 karakter.
 - **Brute force:** login dikunci 15 menit setelah 5 kali gagal per username / 20 kali per IP.
+- **Rate limit nginx per IP:** API 30 req/detik (burst 60), login 10/menit (burst 20), upload 10/detik (burst 50).
 - **Session:** cookie HttpOnly + SameSite=Strict, ID diganti saat login, timeout idle, user dibaca ulang dari DB di setiap request (nonaktifkan akun = langsung keluar).
 - **CSRF:** semua request yang mengubah data wajib membawa header `X-CSRF-Token`.
 - **Hak akses dicek di server** untuk setiap endpoint; dokumen yang tidak boleh dilihat dijawab 404 agar keberadaannya tidak bocor.

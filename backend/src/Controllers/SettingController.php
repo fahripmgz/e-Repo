@@ -10,6 +10,7 @@ use App\Services\Auth;
 use App\Core\HttpException;
 use App\Services\Branding;
 use App\Services\FileTypes;
+use App\Services\MailConfig;
 use App\Services\Mailer;
 use App\Services\Settings;
 use App\Services\Validator;
@@ -93,7 +94,29 @@ final class SettingController
         Branding::send('icon');
     }
 
-    /** POST /api/settings/test-email — kirim email uji ke alamat super admin sendiri */
+    /** PUT /api/settings/mail — pengaturan server email oleh super admin */
+    public function mail(Request $request): void
+    {
+        Auth::requireRole('super_admin');
+        MailConfig::save([
+            'mode' => $request->input('mode'),
+            'host' => $request->input('host'),
+            'port' => $request->input('port'),
+            'encryption' => $request->input('encryption'),
+            'username' => $request->input('username'),
+            'password' => $request->input('password'),
+            'clear_password' => $request->input('clear_password'),
+            'from_address' => $request->input('from_address'),
+            'from_name' => $request->input('from_name'),
+            'allowed_domains' => $request->input('allowed_domains'),
+            'max_attachment_mb' => $request->input('max_attachment_mb'),
+            'verify_peer' => $request->input('verify_peer'),
+            'app_url' => $request->input('app_url'),
+        ]);
+        Response::json(['data' => $this->payload()]);
+    }
+
+        /** POST /api/settings/test-email — kirim email uji ke alamat super admin sendiri */
     public function testEmail(Request $request): void
     {
         $user = Auth::requireRole('super_admin');
@@ -126,6 +149,7 @@ final class SettingController
             'hard_limit_mb' => Settings::hardLimitMb(),
             'trash_retention_days' => (int) Settings::get('trash_retention_days'),
             'mail' => Mailer::info(),
+            'mail_config' => MailConfig::form(),
         ];
     }
 }

@@ -257,7 +257,7 @@ final class DocumentController
         if (!$perm['manage']) {
             throw HttpException::forbidden('Hanya pemilik atau admin yang dapat mengganti nama dokumen ini.');
         }
-        $title = $request->string('title');
+        $title = self::cleanTitle($request->string('title'));
         $v = new Validator();
         $v->required('title', $title, 'Judul');
         if ($title !== '') {
@@ -438,7 +438,7 @@ final class DocumentController
      */
     private function validateMetadata(Request $request, string $defaultTitle, bool $isCreate): array
     {
-        $title = $request->string('title');
+        $title = self::cleanTitle($request->string('title'));
         if ($title === '' && $isCreate) {
             $title = mb_substr($defaultTitle, 0, 200);
         }
@@ -557,6 +557,12 @@ final class DocumentController
             'name' => $r['target_name'],
             'permission' => $r['permission'],
         ], $rows);
+    }
+
+    /** Judul satu baris: karakter kontrol (Enter, Tab, dll.) diganti spasi. */
+    private static function cleanTitle(string $title): string
+    {
+        return trim(preg_replace('/\s+/u', ' ', preg_replace('/[[:cntrl:]]/u', ' ', $title) ?? '') ?? '');
     }
 
     public static function present(array $doc, array $perm): array

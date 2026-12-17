@@ -42,6 +42,35 @@ async function sendBranding(kind, fd, message) {
   }
 }
 const testing = ref(false)
+const mailForm = ref(null)
+const mailErrors = ref({})
+const savingMail = ref(false)
+
+const SMTP_PRESETS = [
+  { label: 'Office 365', host: 'smtp.office365.com', port: 587, encryption: 'tls' },
+  { label: 'Google Workspace', host: 'smtp.gmail.com', port: 587, encryption: 'tls' },
+  { label: 'Zoho', host: 'smtp.zoho.com', port: 465, encryption: 'ssl' },
+  { label: 'cPanel / hosting', host: 'mail.domainanda.co.id', port: 465, encryption: 'ssl' },
+]
+
+function applyPreset(p) {
+  Object.assign(mailForm.value, { host: p.host, port: p.port, encryption: p.encryption })
+}
+
+async function saveMail() {
+  savingMail.value = true
+  mailErrors.value = {}
+  try {
+    const res = await api('/settings/mail', { method: 'PUT', body: mailForm.value })
+    apply(res.data)
+    toast('Pengaturan email disimpan.')
+  } catch (e) {
+    mailErrors.value = e.errors || {}
+    toastError(e)
+  } finally {
+    savingMail.value = false
+  }
+}
 
 async function testEmail() {
   testing.value = true
@@ -63,6 +92,7 @@ function apply(data) {
     trash_retention_days: data.trash_retention_days,
   }
   mail.value = data.mail
+  mailForm.value = { ...data.mail_config, password: '', clear_password: false }
   branding.value = data.branding
   types.value = data.supported_types
   hardLimit.value = data.hard_limit_mb
@@ -191,25 +221,118 @@ async function save() {
       </div>
     </form>
 
-    <section v-if="mail" class="card mail-card">
+    <section v-if="mail && mailForm" class="card mail-card">
       <header class="panel-head">
         <h2>Email</h2>
         <span class="badge" :class="mail.enabled ? 'ok' : 'off'">{{ mail.enabled ? 'Aktif' : 'Belum diatur' }}</span>
       </header>
-      <dl v-if="mail.enabled" class="meta-grid">
-        <dt>Server SMTP</dt><dd>{{ mail.host }}:{{ mail.port }} ({{ mail.encryption }})</dd>
-        <dt>Pengirim</dt><dd>{{ mail.from_name }} &lt;{{ mail.from }}&gt;</dd>
-        <dt>Batas lampiran</dt><dd>{{ mail.max_attachment_mb }} MB</dd>
-        <dt>Domain penerima</dt><dd>{{ mail.allowed_domains.length ? mail.allowed_domains.join(', ') : 'Semua domain' }}</dd>
-      </dl>
-      <p v-else class="muted">
-        Isi pengaturan MAIL_HOST, MAIL_PORT, MAIL_USERNAME, MAIL_PASSWORD dan MAIL_FROM_ADDRESS di file .env server,
-        lalu jalankan ulang container. Sampai itu diisi, notifikasi berbagi dan kirim dokumen lewat email tidak aktif.
-      </p>
-      <p class="muted small">Pengaturan server email ada di file .env agar password SMTP tidak tersimpan di database.</p>
-      <div v-if="mail.enabled" class="form-actions">
-        <button class="btn" :disabled="testing" @click="testEmail">{{ testing ? 'Mengirim…' : 'Kirim email uji ke saya' }}</button>
-      </div>
+
+      <form class="form" @submit.prevent="saveMail">
+        <div class="mode-switch" role="radiogroup" aria-label="Sumber pengaturan email">
+          <label class="vis-option" :class="{ active: mailForm.mode === 'custom' }">
+            <input v-model="mailForm.mode" type="radio" value="custom" />
+            <span>
+              <strong>Atur di sini</strong>
+              <small>Isi server SMTP perusahaan (Office 365, Google Workspace, atau mail server sendiri).</small>
+            </span>
+          </label>
+          <label class="vis-option" :class="{ active: mailForm.mode === 'env' }">
+            <input v-model="mailForm.mode" type="radio" value="env" />
+            <span>
+              <strong>Ikuti file .env server</strong>
+              <small>{{ mailForm.env_configured ? 'Saat ini memakai pengaturan MAIL_* di .env.' : 'Belum ada pengaturan MAIL_* di .env.' }}</small>
+            </span>
+          </label>
+        </div>
+
+        <template v-if="mailForm.mode === 'custom'">
+          <div class="smtp-presets">
+            <span class="muted small">Isi cepat:</span>
+            <button v-for="p in SMTP_PRESETS" :key="p.label" type="button" class="chip-btn" @click="applyPreset(p)">{{ p.label }}</button>
+          </div>
+          <div class="grid-3">
+            <label class="span-2">
+              Host SMTP
+              <input v-model.trim="mailForm.host" placeholder="smtp.office365.com" autocomplete="off" />
+              <span v-if="mailErrors.host" class="field-error">{{ mailErrors.host }}</span>
+            </label>
+            <label>
+              Port
+              <input v-model.number="mailForm.port" type="number" min="1" max="65535" />
+              <span v-if="mailErrors.port" class="field-error">{{ mailErrors.port }}</span>
+            </label>
+          </div>
+          <label>
+            Enkripsi
+            <select v-model="mailForm.encryption">
+              <option value="tls">STARTTLS (biasanya port 587)</option>
+              <option value="ssl">SSL/TLS (biasanya port 465)</option>
+              <option value="none">Tanpa enkripsi (hanya jaringan internal)</option>
+            </select>
+          </label>
+          <div class="grid-2">
+            <label>
+              Username
+              <input v-model.trim="mailForm.username" autocomplete="off" placeholder="arsip@perusahaan.co.id" />
+            </label>
+            <label>
+              Password
+              <input
+                v-model="mailForm.password"
+                type="password"
+                autocomplete="new-password"
+                :placeholder="mailForm.has_password ? 'Tersimpan. Kosongkan bila tidak diubah' : 'Password atau app password'"
+              />
+              <small v-if="mailForm.has_password" class="muted">
+                Password tersimpan terenkripsi.
+                <button type="button" class="link danger-link" @click="mailForm.clear_password = true; mailForm.has_password = false">Hapus password</button>
+              </small>
+            </label>
+          </div>
+          <div class="grid-2">
+            <label>
+              Alamat pengirim
+              <input v-model.trim="mailForm.from_address" type="email" placeholder="no-reply@perusahaan.co.id" />
+              <span v-if="mailErrors.from_address" class="field-error">{{ mailErrors.from_address }}</span>
+            </label>
+            <label>
+              Nama pengirim
+              <input v-model="mailForm.from_name" maxlength="100" :placeholder="session.appName" />
+            </label>
+          </div>
+          <div class="grid-2">
+            <label>
+              <span>Domain penerima yang diizinkan <span class="muted">(opsional)</span></span>
+              <input v-model="mailForm.allowed_domains" placeholder="perusahaan.co.id, mitra.co.id" />
+              <small class="muted">Kosong = boleh mengirim dokumen ke semua domain.</small>
+            </label>
+            <label>
+              Batas ukuran lampiran (MB)
+              <input v-model.number="mailForm.max_attachment_mb" type="number" min="1" max="50" />
+              <span v-if="mailErrors.max_attachment_mb" class="field-error">{{ mailErrors.max_attachment_mb }}</span>
+            </label>
+          </div>
+          <label class="check">
+            <input v-model="mailForm.verify_peer" type="checkbox" />
+            Periksa sertifikat SSL server email (matikan hanya untuk mail server internal bersertifikat sendiri)
+          </label>
+        </template>
+
+        <label>
+          Alamat aplikasi
+          <input v-model.trim="mailForm.app_url" placeholder="https://repo.perusahaan.co.id" />
+          <small class="muted">Dipakai untuk tombol "Buka dokumen" di email.</small>
+          <span v-if="mailErrors.app_url" class="field-error">{{ mailErrors.app_url }}</span>
+        </label>
+
+        <div class="form-actions">
+          <button type="button" class="btn" :disabled="testing || !mail.enabled" @click="testEmail">
+            {{ testing ? 'Mengirim…' : 'Kirim email uji ke saya' }}
+          </button>
+          <button class="btn primary" :disabled="savingMail">{{ savingMail ? 'Menyimpan…' : 'Simpan pengaturan email' }}</button>
+        </div>
+        <p class="muted small">Simpan dulu, lalu kirim email uji. Email uji dikirim ke alamat email akun Anda.</p>
+      </form>
     </section>
   </div>
 </template>

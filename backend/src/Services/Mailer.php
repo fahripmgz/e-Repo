@@ -10,8 +10,7 @@ use RuntimeException;
 
 /**
  * Pengirim email lewat SMTP (tanpa library tambahan).
- * Konfigurasi dari .env: MAIL_HOST, MAIL_PORT, MAIL_ENCRYPTION (tls|ssl|none),
- * MAIL_USERNAME, MAIL_PASSWORD, MAIL_FROM_ADDRESS, MAIL_FROM_NAME.
+ * Konfigurasi dari menu Pengaturan (super admin) atau dari MAIL_* di .env — lihat MailConfig.
  */
 final class Mailer
 {
@@ -22,17 +21,18 @@ final class Mailer
 
     public static function enabled(): bool
     {
-        return Config::get('MAIL_HOST') !== null && Config::get('MAIL_FROM_ADDRESS') !== null;
+        return MailConfig::get('host') !== null && MailConfig::get('from_address') !== null;
     }
 
     public static function info(): array
     {
         return [
             'enabled' => self::enabled(),
-            'host' => Config::get('MAIL_HOST'),
-            'port' => Config::int('MAIL_PORT', 587),
-            'encryption' => Config::get('MAIL_ENCRYPTION', 'tls'),
-            'from' => Config::get('MAIL_FROM_ADDRESS'),
+            'mode' => MailConfig::mode(),
+            'host' => MailConfig::get('host'),
+            'port' => MailConfig::int('port', 587),
+            'encryption' => MailConfig::get('encryption') ?? 'tls',
+            'from' => MailConfig::get('from_address'),
             'from_name' => self::fromName(),
             'max_attachment_mb' => self::maxAttachmentMb(),
             'allowed_domains' => self::allowedDomains(),
@@ -41,13 +41,13 @@ final class Mailer
 
     public static function maxAttachmentMb(): int
     {
-        return max(1, Config::int('MAIL_MAX_ATTACHMENT_MB', 10));
+        return max(1, MailConfig::int('max_attachment_mb', 10));
     }
 
     /** @return list<string> kosong = semua domain diizinkan */
     public static function allowedDomains(): array
     {
-        $raw = (string) Config::get('MAIL_ALLOWED_DOMAINS', '');
+        $raw = (string) MailConfig::get('allowed_domains') ?? '';
         return array_values(array_filter(array_map(static fn ($d) => strtolower(trim($d)), explode(',', $raw))));
     }
 
@@ -63,7 +63,7 @@ final class Mailer
 
     public static function appUrl(): string
     {
-        return rtrim((string) Config::get('APP_URL', 'http://localhost:8080'), '/');
+        return MailConfig::appUrl();
     }
 
     // ------------------------------------------------------------------ antrean
@@ -106,7 +106,7 @@ final class Mailer
     public static function send(array $to, string $subject, string $html, string $text, array $attachments = []): void
     {
         if (!self::enabled()) {
-            throw new RuntimeException('Email belum dikonfigurasi di server (MAIL_HOST di file .env).');
+            throw new RuntimeException('Email belum dikonfigurasi. Isi pengaturan email di menu Pengaturan.');
         }
         $to = array_values(array_unique($to));
         if ($to === []) {
@@ -117,7 +117,7 @@ final class Mailer
         $smtp = new SmtpConnection();
         try {
             $smtp->open();
-            $smtp->command('MAIL FROM:<' . Config::get('MAIL_FROM_ADDRESS') . '>', [250]);
+            $smtp->command('MAIL FROM:<' . MailConfig::get('from_address') . '>', [250]);
             foreach ($to as $rcpt) {
                 $smtp->command('RCPT TO:<' . $rcpt . '>', [250, 251]);
             }
@@ -181,7 +181,7 @@ final class Mailer
 
     private static function buildMessage(array $to, string $subject, string $html, string $text, array $attachments): string
     {
-        $fromAddress = (string) Config::get('MAIL_FROM_ADDRESS');
+        $fromAddress = (string) MailConfig::get('from_address');
         $domain = substr(strrchr($fromAddress, '@') ?: '@localhost', 1);
         $boundaryMixed = 'mix_' . bin2hex(random_bytes(12));
         $boundaryAlt = 'alt_' . bin2hex(random_bytes(12));
@@ -231,7 +231,7 @@ final class Mailer
 
     private static function fromName(): string
     {
-        return (string) Config::get('MAIL_FROM_NAME', Settings::get('app_name'));
+        return MailConfig::get('from_name') ?? Settings::get('app_name');
     }
 }
 
@@ -245,10 +245,10 @@ final class SmtpConnection
 
     public function open(): void
     {
-        $host = (string) Config::get('MAIL_HOST');
-        $port = Config::int('MAIL_PORT', 587);
-        $encryption = strtolower((string) Config::get('MAIL_ENCRYPTION', 'tls'));
-        $verify = Config::bool('MAIL_VERIFY_PEER', true);
+        $host = (string) MailConfig::get('host');
+        $port = MailConfig::int('port', 587);
+        $encryption = strtolower((string) MailConfig::get('encryption') ?? 'tls');
+        $verify = MailConfig::bool('verify_peer', true);
 
         $context = stream_context_create(['ssl' => [
             'verify_peer' => $verify,
@@ -278,11 +278,11 @@ final class SmtpConnection
             $this->command('EHLO ' . $ehloHost, [250]);
         }
 
-        $user = Config::get('MAIL_USERNAME');
+        $user = MailConfig::get('username');
         if ($user !== null) {
             $this->command('AUTH LOGIN', [334]);
             $this->command(base64_encode($user), [334]);
-            $this->command(base64_encode((string) Config::get('MAIL_PASSWORD', '')), [235], 'Login SMTP ditolak (cek MAIL_USERNAME / MAIL_PASSWORD).');
+            $this->command(base64_encode((string) MailConfig::get('password') ?? ''), [235], 'Login SMTP ditolak. Periksa username dan password email di Pengaturan.');
         }
     }
 

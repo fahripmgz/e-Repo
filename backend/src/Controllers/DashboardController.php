@@ -18,11 +18,20 @@ use App\Services\DocumentAccess;
 final class DashboardController
 {
     private const ACTIVITY_DAYS = 30;
+    private const CACHE_SECONDS = 60;
 
     public function index(Request $request): void
     {
         $user = Auth::require();
         Session::release();
+
+        // Ringkasan di-cache 60 detik per user: angka dashboard tidak perlu detik-per-detik.
+        $cacheFile = sys_get_temp_dir() . '/erepo-dash-' . $user['id'] . '-' . md5($user['role'] . $user['department_id']) . '.json';
+        if (is_file($cacheFile) && filemtime($cacheFile) > time() - self::CACHE_SECONDS) {
+            header('X-Cache: HIT');
+            Response::json(json_decode((string) file_get_contents($cacheFile), true));
+        }
+
         [$visible, $params] = DocumentAccess::visibleSql($user);
         $isSuper = Auth::isSuperAdmin($user);
 
@@ -107,7 +116,7 @@ final class DashboardController
             );
         }
 
-        Response::json([
+        $payload = [
             'scope' => $isSuper ? 'company' : 'accessible',
             'totals' => [
                 'documents' => (int) $totals['documents'],
@@ -138,6 +147,9 @@ final class DashboardController
                 ),
                 $recent
             ),
-        ]);
+            'generated_at' => date('Y-m-d H:i:s'),
+        ];
+        @file_put_contents($cacheFile, json_encode($payload, JSON_UNESCAPED_UNICODE), LOCK_EX);
+        Response::json($payload);
     }
 }

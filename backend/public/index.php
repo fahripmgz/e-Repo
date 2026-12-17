@@ -76,6 +76,7 @@ $router->get('/api/settings', [SettingController::class, 'show']);
 $router->put('/api/settings', [SettingController::class, 'update']);
 $router->post('/api/settings/test-email', [SettingController::class, 'testEmail']);
 $router->post('/api/settings/branding', [SettingController::class, 'branding']);
+$router->put('/api/settings/mail', [SettingController::class, 'mail']);
 $router->get('/api/branding/logo', [SettingController::class, 'logo']);
 $router->get('/api/branding/icon', [SettingController::class, 'icon']);
 

@@ -48,7 +48,27 @@ function targetOf(space, folderId, dept = loc.value.dept) {
 const currentTarget = computed(() => targetOf(loc.value.space, loc.value.folder))
 
 // ------------------------------------------------------------------ data
-const data = ref({ location: null, folders: [], documents: [] })
+const data = ref({ location: null, folders: [], documents: [], documents_total: 0 })
+const loadingMore = ref(false)
+
+async function loadMore() {
+  loadingMore.value = true
+  try {
+    const res = await api('/explorer', {
+      query: {
+        space: loc.value.space,
+        department_id: loc.value.dept,
+        folder_id: loc.value.folder,
+        offset: data.value.documents.length,
+      },
+    })
+    data.value.documents.push(...res.documents)
+  } catch (e) {
+    toastError(e)
+  } finally {
+    loadingMore.value = false
+  }
+}
 const loading = ref(false)
 const departments = ref([])
 const trees = reactive({ department: [], personal: [] })
@@ -714,6 +734,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
             </tr>
           </tbody>
         </table>
+
+        <div v-if="data.documents.length < data.documents_total" class="load-more">
+          <button class="btn sm" :disabled="loadingMore" @click="loadMore">
+            {{ loadingMore ? 'Memuat…' : `Tampilkan lebih banyak (${data.documents_total - data.documents.length} dokumen lagi)` }}
+          </button>
+        </div>
 
         <div v-if="!loading && !items.length" class="files-empty" @contextmenu.prevent="onBlankContext">
           <div class="ico-folder big"></div>

@@ -65,7 +65,8 @@ services:
     image: axllent/mailpit:latest
     restart: unless-stopped
     ports:
-      - "${MAILPIT_PORT:-8025}:8025"
+      # Hanya dari server itu sendiri (berisi salinan email). Akses lewat SSH tunnel bila perlu.
+      - "127.0.0.1:${MAILPIT_PORT:-8025}:8025"
 
 volumes:
   db_data:
