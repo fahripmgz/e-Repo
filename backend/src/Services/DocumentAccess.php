@@ -95,7 +95,7 @@ final class DocumentAccess
     public static function visibleSql(array $user): array
     {
         if (Auth::isSuperAdmin($user)) {
-            return ['1 = 1', []];
+            return ['d.deleted_at IS NULL', []];
         }
 
         $parts = [
@@ -120,7 +120,8 @@ final class DocumentAccess
             $params['acc_dept3'] = $user['department_id'];
         }
 
-        return ['(' . implode(' OR ', $parts) . ')', $params];
+        // Dokumen di Sampah tidak pernah ikut tampil.
+        return ['(d.deleted_at IS NULL AND (' . implode(' OR ', $parts) . '))', $params];
     }
 
     /**
@@ -133,20 +134,20 @@ final class DocumentAccess
         [$visible, $params] = self::visibleSql($user);
 
         return match ($scope) {
-            'mine' => ['d.owner_id = :s_uid', ['s_uid' => $user['id']]],
+            'mine' => ['d.deleted_at IS NULL AND d.owner_id = :s_uid', ['s_uid' => $user['id']]],
             'department' => [
                 "$visible AND d.department_id = :s_dept AND d.owner_id <> :s_uid",
                 $params + ['s_dept' => $user['department_id'], 's_uid' => $user['id']],
             ],
             'shared' => [
-                "d.visibility = 'shared' AND d.owner_id <> :s_uid AND EXISTS (
+                "d.deleted_at IS NULL AND d.visibility = 'shared' AND d.owner_id <> :s_uid AND EXISTS (
                     SELECT 1 FROM document_shares s2
                      WHERE s2.document_id = d.id
                        AND ((s2.target_type = 'user' AND s2.target_id = :s_uid2)
                          OR (s2.target_type = 'department' AND s2.target_id = :s_dept)))",
                 ['s_uid' => $user['id'], 's_uid2' => $user['id'], 's_dept' => $user['department_id']],
             ],
-            'public' => ["d.visibility = 'public'", []],
+            'public' => ["d.deleted_at IS NULL AND d.visibility = 'public'", []],
             'all', 'accessible' => [$visible, $params],
             default => throw HttpException::validation(['scope' => 'Scope tidak dikenal.']),
         };
@@ -163,7 +164,7 @@ final class DocumentAccess
         $doc = Database::fetch(
             'SELECT ' . self::SELECT_COLUMNS . '
                FROM documents d ' . self::JOINS . '
-              WHERE d.id = :id',
+              WHERE d.id = :id AND d.deleted_at IS NULL',
             ['id' => $id]
         );
         if ($doc === null) {

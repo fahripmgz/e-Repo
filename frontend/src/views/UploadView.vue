@@ -28,6 +28,8 @@ const access = ref({
   visibility: fromExplorer && target.space === 'department' ? 'department' : 'private',
   allow_download: true,
   shares: [],
+  notify: true,
+  note: '',
 })
 const errors = ref({})
 const formError = ref('')
@@ -88,6 +90,8 @@ async function submit() {
   fd.append('visibility', access.value.visibility)
   fd.append('allow_download', access.value.allow_download ? '1' : '0')
   fd.append('shares', JSON.stringify(access.value.shares))
+  fd.append('notify', access.value.notify ? '1' : '0')
+  fd.append('note', access.value.note || '')
   fd.append('space', target.space)
   if (target.department_id) fd.append('department_id', target.department_id)
   if (target.folder_id) fd.append('folder_id', target.folder_id)

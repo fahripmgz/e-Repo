@@ -15,6 +15,7 @@ use App\Controllers\FolderController;
 use App\Controllers\DepartmentController;
 use App\Controllers\DocumentController;
 use App\Controllers\SettingController;
+use App\Controllers\TrashController;
 use App\Controllers\UserController;
 use App\Core\Config;
 use App\Core\HttpException;
@@ -45,6 +46,7 @@ $router->delete('/api/documents/{id}', [DocumentController::class, 'destroy']);
 $router->get('/api/documents/{id}/download', [DocumentController::class, 'download']);
 $router->get('/api/documents/{id}/preview', [DocumentController::class, 'preview']);
 $router->put('/api/documents/{id}/rename', [DocumentController::class, 'rename']);
+$router->post('/api/documents/{id}/email', [DocumentController::class, 'email']);
 $router->get('/api/upload-rules', [DocumentController::class, 'uploadRules']);
 $router->get('/api/directory', [UserController::class, 'directory']);
 
@@ -71,6 +73,13 @@ $router->delete('/api/users/{id}', [UserController::class, 'destroy']);
 
 $router->get('/api/settings', [SettingController::class, 'show']);
 $router->put('/api/settings', [SettingController::class, 'update']);
+$router->post('/api/settings/test-email', [SettingController::class, 'testEmail']);
+
+// Sampah
+$router->get('/api/trash', [TrashController::class, 'index']);
+$router->post('/api/trash/restore', [TrashController::class, 'restore']);
+$router->post('/api/trash/purge', [TrashController::class, 'purge']);
+$router->post('/api/trash/empty', [TrashController::class, 'empty']);
 
 try {
     $request = Request::capture();
@@ -85,6 +94,11 @@ try {
         if ($expected === null || !hash_equals($expected, $sent)) {
             throw new HttpException(419, 'Sesi keamanan tidak valid. Silakan muat ulang halaman.');
         }
+    }
+
+    // Sesekali bersihkan Sampah yang melewati masa simpan (setelah respons terkirim).
+    if (random_int(1, 50) === 1) {
+        \App\Services\Mailer::defer(static fn () => \App\Services\Trash::purgeExpired());
     }
 
     $router->dispatch($request);

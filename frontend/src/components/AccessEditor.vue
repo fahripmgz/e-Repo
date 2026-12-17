@@ -107,6 +107,21 @@ function removeShare(i) {
           <button type="button" class="icon-btn" title="Hapus" @click="removeShare(i)">✕</button>
         </li>
       </ul>
+
+      <div class="notify-box">
+        <label class="check">
+          <input v-model="model.notify" type="checkbox" />
+          Kirim email pemberitahuan ke penerima baru
+        </label>
+        <textarea
+          v-if="model.notify"
+          v-model="model.note"
+          rows="2"
+          maxlength="1000"
+          placeholder="Pesan untuk penerima (opsional)"
+        ></textarea>
+        <small class="muted">Email dikirim ke user yang punya alamat email. Penerima lama tidak dikirimi ulang.</small>
+      </div>
     </div>
 
     <p v-if="error" class="field-error">{{ error }}</p>

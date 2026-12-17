@@ -10,6 +10,7 @@ import { toast, toastError } from '../toast.js'
 import VisibilityBadge from '../components/VisibilityBadge.vue'
 import ContextMenu from '../components/ContextMenu.vue'
 import PromptModal from '../components/PromptModal.vue'
+import SendEmailModal from '../components/SendEmailModal.vue'
 
 const DRAG_TYPE = 'application/x-erepo-items'
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform)
@@ -248,9 +249,9 @@ async function removeSelected() {
   const folders = list.filter((i) => i.type === 'folder').length
   const msg =
     list.length === 1
-      ? `Hapus "${list[0].name}"?`
-      : `Hapus ${list.length} item?`
-  if (!confirm(`${msg}${folders ? '\nSemua subfolder dan dokumen di dalam folder ikut terhapus.' : ''}\nFile dihapus permanen dari server.`)) return
+      ? `Pindahkan "${list[0].name}" ke Sampah?`
+      : `Pindahkan ${list.length} item ke Sampah?`
+  if (!confirm(`${msg}${folders ? '\nSubfolder dan dokumen di dalam folder ikut dipindahkan.' : ''}\nItem dipindahkan ke Sampah dan masih bisa dipulihkan.`)) return
   let ok = 0
   for (const i of list) {
     try {
@@ -260,7 +261,7 @@ async function removeSelected() {
       toastError(e)
     }
   }
-  if (ok) toast(`${ok} item dihapus.`)
+  if (ok) toast(`${ok} item dipindahkan ke Sampah.`)
   selection.clear()
   refresh()
 }
@@ -295,6 +296,7 @@ function uploadPage() {
 
 // ------------------------------------------------------------------ menu klik kanan
 const menu = ref(null)
+const emailDoc = ref(null)
 
 function onRowContext(e, item) {
   if (!selection.has(item.key)) {
@@ -315,8 +317,11 @@ function onRowContext(e, item) {
       { label: 'Tempel', shortcut: mod + 'V', action: () => paste(), disabled: !clipboard.items.length },
       { divider: true },
       { label: 'Ganti nama', shortcut: 'F2', action: rename, disabled: !one || !allManageable.value },
-      ...(one && item.type === 'document' ? [{ label: 'Properti & hak akses', action: () => router.push(`/documents/${item.id}`) }] : []),
-      { label: 'Hapus', shortcut: isMac ? '⌘⌫' : 'Del', action: removeSelected, disabled: !allManageable.value, danger: true },
+      ...(one && item.type === 'document' ? [
+        { label: 'Kirim lewat email…', action: () => (emailDoc.value = item.raw), disabled: !item.raw.permissions.download },
+        { label: 'Properti & hak akses', action: () => router.push(`/documents/${item.id}`) },
+      ] : []),
+      { label: 'Pindahkan ke Sampah', shortcut: isMac ? '⌘⌫' : 'Del', action: removeSelected, disabled: !allManageable.value, danger: true },
     ],
   }
 }
@@ -738,6 +743,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
       </ul>
     </div>
 
+    <SendEmailModal v-if="emailDoc" :doc="emailDoc" @close="emailDoc = null" />
     <ContextMenu v-if="menu" :x="menu.x" :y="menu.y" :items="menu.items" @close="menu = null" />
     <PromptModal
       v-if="prompt"

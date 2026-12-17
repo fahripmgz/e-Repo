@@ -23,6 +23,8 @@ dengan pengaturan siapa yang boleh melihat dan mengunduh setiap dokumen.
 | Daftar dokumen | Tab: Semua, Dokumen Saya, Department Saya, Dibagikan ke Saya, Publik + pencarian |
 | Preview | PDF, JPG, PNG, TXT langsung di browser |
 | Dashboard | Ringkasan jumlah & ukuran dokumen, aktivitas upload 30 hari, jenis file, isi tiap department ("lemari arsip"), dan dokumen terbaru — dihitung hanya dari dokumen yang boleh dilihat user |
+| Sampah | Dokumen/folder yang dihapus masuk Sampah dulu; bisa dipulihkan ke lokasi asal atau dihapus permanen. Otomatis dihapus permanen setelah masa simpan (bawaan 30 hari, diatur Super Admin) |
+| Email | Notifikasi otomatis ke penerima saat dokumen dibagikan, dan kirim dokumen sebagai lampiran email (butuh izin unduh) |
 | Folder Dokumen | Pohon folder per department + **Folder Saya** (pribadi), breadcrumb, maks. 10 tingkat |
 | Copy / Cut / Paste | Dokumen dan folder (folder disalin beserta isinya), lewat tombol, klik kanan, atau Ctrl/⌘ + C / X / V |
 | Drag & drop | Seret dokumen/folder ke folder lain untuk memindah (tahan Ctrl / ⌥ Option untuk menyalin); seret file **atau folder** dari Finder/Explorer untuk upload |
@@ -135,6 +137,19 @@ Simpan hasil backup di lokasi lain (NAS / server lain), bukan hanya di server ya
 
 ---
 
+## Email
+
+Bawaan docker-compose menyertakan **Mailpit**: semua email dari aplikasi tertangkap dan bisa dilihat di
+`http://localhost:8025` (tidak benar-benar terkirim). Cocok untuk uji coba.
+
+Untuk mengirim sungguhan, isi bagian `MAIL_*` di `.env` dengan SMTP perusahaan lalu jalankan `docker compose up -d`.
+Cek dari menu **Pengaturan → Kirim email uji ke saya** (akun super admin harus punya alamat email).
+
+- Notifikasi berbagi dikirim ke user aktif yang punya email; penerima lama tidak dikirimi ulang.
+- Kirim dokumen lewat email: maks. 10 penerima, ukuran lampiran maks. `MAIL_MAX_ATTACHMENT_MB`,
+  bisa dibatasi ke domain tertentu dengan `MAIL_ALLOWED_DOMAINS`. Semua pengiriman tercatat di tabel `email_logs`.
+- Password SMTP disimpan di `.env`, tidak di database.
+
 ## Development (mengubah tampilan Vue)
 
 ```bash
@@ -180,6 +195,9 @@ docker/
 | GET | `/api/documents/{id}/download` · `/preview` | sesuai hak akses |
 | GET | `/api/upload-rules` · `/api/directory` | login |
 | PUT | `/api/documents/{id}/rename` | pengelola dokumen |
+| POST | `/api/documents/{id}/email` | izin unduh |
+| GET | `/api/trash` · POST `/api/trash/restore` · `/purge` · `/empty` | penghapus, admin department, super admin |
+| POST | `/api/settings/test-email` | super admin |
 | GET | `/api/dashboard` | login |
 | GET | `/api/explorer?space=&department_id=&folder_id=` | login |
 | GET/POST | `/api/folders` | login (sesuai ruang) |

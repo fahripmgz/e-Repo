@@ -11,6 +11,7 @@ const routes = [
   { path: '/documents/:id(\\d+)', name: 'document', component: () => import('./views/DocumentDetailView.vue') },
   { path: '/upload', name: 'upload', component: () => import('./views/UploadView.vue') },
   { path: '/account', name: 'account', component: () => import('./views/AccountView.vue') },
+  { path: '/trash', name: 'trash', component: () => import('./views/TrashView.vue') },
   {
     path: '/admin/users',
     name: 'users',

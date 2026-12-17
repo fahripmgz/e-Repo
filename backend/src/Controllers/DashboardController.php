@@ -67,9 +67,9 @@ final class DashboardController
                 'SELECT dep.id, dep.code, dep.name,
                         COUNT(d.id) AS c, COALESCE(SUM(d.size_bytes), 0) AS b,
                         (SELECT COUNT(*) FROM users u WHERE u.department_id = dep.id AND u.is_active = 1) AS users,
-                        (SELECT COUNT(*) FROM folders f WHERE f.space = \'department\' AND f.department_id = dep.id) AS folders
+                        (SELECT COUNT(*) FROM folders f WHERE f.space = \'department\' AND f.department_id = dep.id AND f.deleted_at IS NULL) AS folders
                    FROM departments dep
-                   LEFT JOIN documents d ON d.department_id = dep.id
+                   LEFT JOIN documents d ON d.department_id = dep.id AND d.deleted_at IS NULL
                   GROUP BY dep.id, dep.code, dep.name
                   ORDER BY b DESC, dep.name'
             );

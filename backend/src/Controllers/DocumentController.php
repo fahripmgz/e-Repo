@@ -14,6 +14,9 @@ use App\Services\DocumentAccess;
 use App\Services\FileStorage;
 use App\Services\FileTypes;
 use App\Services\Folders;
+use App\Services\Mailer;
+use App\Services\Notifier;
+use App\Services\Trash;
 use App\Services\UploadRules;
 use App\Services\Validator;
 use finfo;
@@ -150,6 +153,10 @@ final class DocumentController
             throw $e;
         }
 
+        if ($meta['notify'] && $meta['visibility'] === 'shared') {
+            Notifier::documentShared($user, ['id' => $id, 'title' => $meta['title']], $meta['shares'], $meta['note']);
+        }
+
         [$doc, $perm] = DocumentAccess::load($user, $id);
         $data = self::present($doc, $perm);
         $data['shares'] = $this->sharesOf($id);
@@ -168,6 +175,15 @@ final class DocumentController
         $meta = $this->validateMetadata($request, (string) $doc['title'], false);
         $id = (int) $doc['id'];
 
+        // Target yang sudah menerima akses sebelumnya tidak diberi email lagi.
+        $before = $doc['visibility'] === 'shared'
+            ? array_map(static fn ($s) => $s['type'] . ':' . $s['id'], $this->sharesOf($id))
+            : [];
+        $added = array_values(array_filter(
+            $meta['visibility'] === 'shared' ? $meta['shares'] : [],
+            static fn ($s) => !in_array($s['type'] . ':' . $s['id'], $before, true)
+        ));
+
         Database::transaction(function () use ($id, $meta) {
             Database::execute(
                 'UPDATE documents
@@ -185,6 +201,10 @@ final class DocumentController
             $this->replaceShares($id, $meta['visibility'] === 'shared' ? $meta['shares'] : []);
         });
 
+        if ($meta['notify']) {
+            Notifier::documentShared($user, ['id' => $id, 'title' => $meta['title']], $added, $meta['note']);
+        }
+
         [$doc, $perm] = DocumentAccess::load($user, $id);
         $data = self::present($doc, $perm);
         $data['shares'] = $this->sharesOf($id);
@@ -200,8 +220,8 @@ final class DocumentController
             throw HttpException::forbidden('Hanya pemilik atau admin yang dapat menghapus dokumen ini.');
         }
 
-        Database::execute('DELETE FROM documents WHERE id = :id', ['id' => $doc['id']]);
-        FileStorage::delete((string) $doc['stored_path']);
+        // Dipindah ke Sampah; file baru dihapus saat dikosongkan / melewati masa simpan.
+        Trash::trashDocument($user, (int) $doc['id']);
         Response::noContent();
     }
 
@@ -249,6 +269,82 @@ final class DocumentController
         Database::execute('UPDATE documents SET title = :t WHERE id = :id', ['t' => $title, 'id' => $doc['id']]);
         [$doc, $perm] = DocumentAccess::load($user, (int) $doc['id']);
         Response::json(['data' => self::present($doc, $perm)]);
+    }
+
+    /** POST /api/documents/{id}/email {emails: [..], message} — kirim dokumen sebagai lampiran email */
+    public function email(Request $request): void
+    {
+        $user = Auth::require();
+        [$doc, $perm] = DocumentAccess::load($user, $request->param('id'));
+        if (!$perm['download']) {
+            throw HttpException::forbidden('Dokumen ini hanya boleh dilihat, tidak dapat dikirim lewat email.');
+        }
+        if (!Mailer::enabled()) {
+            throw new HttpException(503, 'Fitur email belum diaktifkan di server. Hubungi administrator.');
+        }
+
+        $emails = $request->input('emails', []);
+        $message = mb_substr($request->string('message'), 0, 1000);
+        if (!is_array($emails)) {
+            $emails = [];
+        }
+        $emails = array_values(array_unique(array_filter(array_map(
+            static fn ($e) => is_string($e) ? strtolower(trim($e)) : '',
+            $emails
+        ))));
+
+        $v = new Validator();
+        if ($emails === []) {
+            $v->add('emails', 'Isi minimal satu alamat email penerima.');
+        } elseif (count($emails) > 10) {
+            $v->add('emails', 'Maksimal 10 penerima sekali kirim.');
+        }
+        foreach ($emails as $email) {
+            if (filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+                $v->add('emails', "Alamat email tidak valid: $email");
+                break;
+            }
+            if (!Mailer::domainAllowed($email)) {
+                $v->add('emails', "Pengiriman ke $email tidak diizinkan. Domain yang diizinkan: "
+                    . implode(', ', Mailer::allowedDomains()) . '.');
+                break;
+            }
+        }
+        $v->assert();
+
+        $maxMb = Mailer::maxAttachmentMb();
+        if ((int) $doc['size_bytes'] > $maxMb * 1048576) {
+            throw new HttpException(413, sprintf(
+                'Ukuran dokumen %s MB melebihi batas lampiran email %d MB. Bagikan lewat aplikasi saja.',
+                number_format((int) $doc['size_bytes'] / 1048576, 1, ',', '.'),
+                $maxMb
+            ));
+        }
+
+        Session::release();
+        $title = (string) $doc['title'];
+        $subject = $user['name'] . ' mengirim dokumen: ' . $title;
+        $noteHtml = $message !== ''
+            ? '<p style="background:#f3f5f8;border-left:3px solid #e2ae3a;padding:10px 14px;margin:16px 0">' . nl2br(htmlspecialchars($message)) . '</p>'
+            : '';
+        $html = Mailer::layout(
+            'Anda menerima dokumen',
+            '<p><strong>' . htmlspecialchars($user['name']) . '</strong> (' . htmlspecialchars($user['department_name'])
+            . ') mengirim dokumen <strong>' . htmlspecialchars($title) . '</strong>. File terlampir pada email ini.</p>' . $noteHtml
+        );
+        $text = "{$user['name']} ({$user['department_name']}) mengirim dokumen \"$title\". File terlampir.\n\n"
+            . ($message !== '' ? "Pesan: $message\n" : '');
+
+        $ok = Mailer::sendLogged('send', $user['id'], (int) $doc['id'], $emails, $subject, $html, $text, [[
+            'name' => (string) $doc['original_name'],
+            'path' => FileStorage::absolute((string) $doc['stored_path']),
+            'mime' => (string) $doc['mime_type'],
+        ]]);
+
+        if (!$ok) {
+            throw new HttpException(502, 'Email gagal dikirim. Coba lagi atau hubungi administrator.');
+        }
+        Response::json(['message' => 'Dokumen dikirim ke ' . count($emails) . ' penerima.']);
     }
 
     /** GET /api/upload-rules — batas upload untuk user yang login */
@@ -368,6 +464,8 @@ final class DocumentController
             'visibility' => $visibility,
             'allow_download' => $allowDownload,
             'shares' => $shares,
+            'notify' => filter_var($request->input('notify', true), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? true,
+            'note' => mb_substr($request->string('note'), 0, 1000),
         ];
     }
 

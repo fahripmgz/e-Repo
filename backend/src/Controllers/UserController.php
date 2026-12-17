@@ -127,7 +127,7 @@ final class UserController
         Auth::require();
         $departments = Database::fetchAll('SELECT id, code, name FROM departments ORDER BY name');
         $users = Database::fetchAll(
-            'SELECT u.id, u.name, u.username, d.name AS department_name
+            'SELECT u.id, u.name, u.username, u.email, d.name AS department_name
                FROM users u JOIN departments d ON d.id = u.department_id
               WHERE u.is_active = 1
               ORDER BY u.name'
@@ -138,6 +138,7 @@ final class UserController
                 'id' => (int) $u['id'],
                 'name' => $u['name'],
                 'username' => $u['username'],
+                'email' => $u['email'],
                 'department_name' => $u['department_name'],
             ], $users),
         ]);

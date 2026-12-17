@@ -33,6 +33,13 @@ services:
       DB_PORT: 3306
       STORAGE_PATH: /var/www/storage/files
       USE_X_ACCEL: "true"
+      APP_URL: ${APP_URL:-http://localhost:8080}
+      # Email: bawaan memakai Mailpit (penangkap email untuk uji coba).
+      # Untuk production, isi MAIL_* di .env dengan SMTP perusahaan.
+      MAIL_HOST: ${MAIL_HOST:-mailpit}
+      MAIL_PORT: ${MAIL_PORT:-1025}
+      MAIL_ENCRYPTION: ${MAIL_ENCRYPTION:-none}
+      MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-no-reply@nytgroup.local}
     depends_on:
       db:
         condition: service_healthy
@@ -52,6 +59,13 @@ services:
     volumes:
       # Nginx hanya membaca file setelah PHP mengizinkan (X-Accel-Redirect).
       - doc_storage:/var/www/storage/files:ro
+
+  # Kotak masuk uji coba: semua email dari aplikasi bisa dilihat di http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    ports:
+      - "${MAILPIT_PORT:-8025}:8025"
 
 volumes:
   db_data:

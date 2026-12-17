@@ -6,6 +6,7 @@ import { formatBytes, formatDate } from '../utils.js'
 import { toast, toastError } from '../toast.js'
 import AccessEditor from '../components/AccessEditor.vue'
 import VisibilityBadge from '../components/VisibilityBadge.vue'
+import SendEmailModal from '../components/SendEmailModal.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -14,6 +15,7 @@ const notFound = ref('')
 const form = ref(null)
 const errors = ref({})
 const saving = ref(false)
+const emailing = ref(false)
 
 const locationLink = computed(() => ({
   name: 'explorer',
@@ -32,6 +34,8 @@ function fillForm(d) {
       visibility: d.visibility,
       allow_download: d.allow_download,
       shares: (d.shares || []).map((s) => ({ ...s })),
+      notify: true,
+      note: '',
     },
   }
 }
@@ -57,6 +61,8 @@ async function save() {
         visibility: form.value.access.visibility,
         allow_download: form.value.access.allow_download,
         shares: form.value.access.shares.map(({ type, id, permission }) => ({ type, id, permission })),
+        notify: form.value.access.notify,
+        note: form.value.access.note,
       },
     })
     doc.value = res.data
@@ -71,10 +77,10 @@ async function save() {
 }
 
 async function remove() {
-  if (!confirm(`Hapus dokumen "${doc.value.title}"? File akan dihapus permanen dari server.`)) return
+  if (!confirm(`Pindahkan "${doc.value.title}" ke Sampah? Dokumen masih bisa dipulihkan dari menu Sampah.`)) return
   try {
     await api(`/documents/${doc.value.id}`, { method: 'DELETE' })
-    toast('Dokumen dihapus.')
+    toast('Dokumen dipindahkan ke Sampah.')
     router.push(locationLink.value)
   } catch (e) {
     toastError(e)
@@ -96,6 +102,7 @@ async function remove() {
         </div>
         <div class="head-actions">
           <a v-if="doc.previewable" :href="`/api/documents/${doc.id}/preview`" target="_blank" rel="noopener" class="btn">Lihat</a>
+          <button v-if="doc.permissions.download" class="btn" @click="emailing = true">Kirim email</button>
           <a v-if="doc.permissions.download" :href="`/api/documents/${doc.id}/download`" class="btn primary">Unduh</a>
         </div>
       </header>
@@ -143,11 +150,12 @@ async function remove() {
         </label>
         <AccessEditor v-model="form.access" :error="errors.shares || errors.visibility" />
         <div class="form-actions">
-          <button type="button" class="btn danger" @click="remove">Hapus Dokumen</button>
+          <button type="button" class="btn danger" @click="remove">Pindahkan ke Sampah</button>
           <span class="grow"></span>
           <button class="btn primary" :disabled="saving">{{ saving ? 'Menyimpan…' : 'Simpan Perubahan' }}</button>
         </div>
       </form>
     </template>
+    <SendEmailModal v-if="emailing && doc" :doc="doc" @close="emailing = false" />
   </div>
 </template>

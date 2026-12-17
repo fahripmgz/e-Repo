@@ -11,7 +11,7 @@ use App\Core\Response;
 use App\Core\Session;
 use App\Services\Auth;
 use App\Services\DocumentAccess;
-use App\Services\FileStorage;
+use App\Services\Trash;
 use App\Services\Folders;
 
 final class FolderController
@@ -42,7 +42,7 @@ final class FolderController
         [$locF, $paramsF] = Folders::locationSql($target, 'f', 'l');
         $folders = Database::fetchAll(
             "SELECT f.*,
-                    (SELECT COUNT(*) FROM folders c WHERE c.parent_id = f.id) AS subfolder_count
+                    (SELECT COUNT(*) FROM folders c WHERE c.parent_id = f.id AND c.deleted_at IS NULL) AS subfolder_count
                FROM folders f
               WHERE $locF AND f.parent_id <=> :parent
               ORDER BY f.name",
@@ -111,7 +111,7 @@ final class FolderController
         Response::json(['data' => Folders::present(Folders::find($folder['id']), $user)]);
     }
 
-    /** DELETE /api/folders/{id} — hapus folder beserta subfolder & dokumen di dalamnya */
+    /** DELETE /api/folders/{id} — pindahkan folder beserta isinya ke Sampah */
     public function destroy(Request $request): void
     {
         $user = Auth::require();
@@ -121,7 +121,7 @@ final class FolderController
         [$in, $params] = Database::inClause('f', $ids);
         $docs = Database::fetchAll(
             'SELECT ' . DocumentAccess::SELECT_COLUMNS . ' FROM documents d ' . DocumentAccess::JOINS . "
-              WHERE d.folder_id IN ($in)",
+              WHERE d.folder_id IN ($in) AND d.deleted_at IS NULL",
             $params
         );
 
@@ -134,19 +134,8 @@ final class FolderController
             ));
         }
 
-        Database::transaction(static function () use ($docs, $folder) {
-            foreach ($docs as $doc) {
-                Database::execute('DELETE FROM documents WHERE id = :id', ['id' => $doc['id']]);
-            }
-            // Subfolder ikut terhapus (ON DELETE CASCADE).
-            Database::execute('DELETE FROM folders WHERE id = :id', ['id' => $folder['id']]);
-        });
-
-        foreach ($docs as $doc) {
-            FileStorage::delete((string) $doc['stored_path']);
-        }
-
-        Response::json(['deleted_documents' => count($docs), 'deleted_folders' => count($ids)]);
+        Trash::trashFolder($user, $folder);
+        Response::json(['trashed_documents' => count($docs), 'trashed_folders' => count($ids)]);
     }
 
     // ------------------------------------------------------------------

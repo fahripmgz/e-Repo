@@ -62,10 +62,10 @@ function go(p) {
 }
 
 async function remove(doc) {
-  if (!confirm(`Hapus dokumen "${doc.title}"? File akan dihapus permanen dari server.`)) return
+  if (!confirm(`Pindahkan "${doc.title}" ke Sampah? Dokumen masih bisa dipulihkan dari menu Sampah.`)) return
   try {
     await api(`/documents/${doc.id}`, { method: 'DELETE' })
-    toast('Dokumen dihapus.')
+    toast('Dokumen dipindahkan ke Sampah.')
     load()
   } catch (e) {
     toastError(e)

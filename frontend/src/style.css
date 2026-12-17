@@ -212,22 +212,63 @@ legend { font-weight: 700; padding: 0 6px; }
 .ctx-menu kbd { font-family: inherit; font-size: 12px; color: var(--muted); }
 
 /* ---------- Login ---------- */
-.login-page { min-height: 100vh; display: grid; grid-template-columns: minmax(360px, 5fr) 6fr; background: var(--surface); }
-.login-aside { background: var(--ink); color: #e8edf5; padding: 40px 48px; display: flex; flex-direction: column; justify-content: space-between; position: relative; overflow: hidden; }
+.login-page { min-height: 100vh; display: grid; grid-template-columns: minmax(420px, 11fr) 9fr; background: var(--surface); }
+.login-aside {
+  position: relative; overflow: hidden; color: #e8edf5; padding: 40px 56px 48px;
+  display: flex; flex-direction: column; justify-content: space-between; gap: 32px;
+  background:
+    radial-gradient(circle at 1px 1px, rgba(255, 255, 255, 0.07) 1px, transparent 0) 0 0 / 22px 22px,
+    radial-gradient(120% 80% at 20% 100%, #1f3a4f 0%, transparent 60%),
+    var(--ink);
+}
 .login-brand { display: flex; align-items: center; gap: 12px; font-weight: 700; font-size: 16px; color: #fff; }
-.login-claim { font-size: 26px; line-height: 1.3; font-weight: 600; letter-spacing: -0.02em; max-width: 420px; color: #fff; margin: 0; }
-/* Tumpukan map arsip: satu-satunya ornamen di aplikasi. */
-.login-stack { position: relative; height: 220px; margin: 40px 0; }
-.sheet { position: absolute; left: 0; width: 78%; max-width: 360px; height: 150px; border-radius: 4px 14px 14px 14px; }
-.sheet::before { content: ''; position: absolute; left: 0; top: -22px; width: 96px; height: 24px; border-radius: 10px 10px 0 0; background: inherit; }
-.sheet span { position: absolute; left: 16px; top: -17px; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; }
-.sheet.s3 { top: 0; left: 64px; background: #2a3a56; color: #9fb0cc; }
-.sheet.s2 { top: 34px; left: 32px; background: var(--teal); color: #cdebe7; }
-.sheet.s1 { top: 68px; left: 0; background: var(--manila); color: #4d3500; box-shadow: 0 18px 40px rgba(0, 0, 0, 0.3); }
-.login-main { display: grid; place-items: center; padding: 32px; }
+.login-claim { font-size: 34px; line-height: 1.15; font-weight: 700; letter-spacing: -0.03em; max-width: 460px; color: #fff; margin: 0 0 12px; }
+.login-sub { margin: 0; color: #aab6c8; font-size: 15px; max-width: 420px; }
+
+/* Ilustrasi map: satu-satunya ornamen di aplikasi, dengan satu animasi masuk. */
+.scene { position: relative; height: 300px; max-width: 520px; width: 100%; }
+.folder { position: absolute; left: 0; height: 170px; border-radius: 6px 16px 16px 16px; }
+.folder::before { content: ''; position: absolute; left: 0; top: -24px; width: 104px; height: 26px; border-radius: 12px 12px 0 0; background: inherit; }
+.folder .tab { position: absolute; left: 18px; top: -19px; font-size: 12px; font-weight: 700; letter-spacing: 0.05em; }
+.f-back { top: 30px; left: 70px; width: 72%; background: #2b3d5c; color: #9fb0cc; animation: rise 0.7s 0.05s both cubic-bezier(0.2, 0.8, 0.2, 1); }
+.f-mid { top: 62px; left: 36px; width: 74%; background: var(--teal); color: #cdebe7; animation: rise 0.7s 0.15s both cubic-bezier(0.2, 0.8, 0.2, 1); }
+.f-front { top: 112px; left: 0; width: 76%; background: var(--manila); color: #4d3500; box-shadow: 0 24px 50px rgba(0, 0, 0, 0.35); animation: rise 0.7s 0.25s both cubic-bezier(0.2, 0.8, 0.2, 1); }
+.paper { position: absolute; width: 46%; height: 120px; background: #fdfdfb; border-radius: 6px; padding: 18px 16px; display: flex; flex-direction: column; gap: 9px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18); }
+.paper i { display: block; height: 6px; border-radius: 3px; background: #dfe4ea; }
+.paper i.short { width: 60%; }
+.p1 { top: 58px; left: 64px; transform: rotate(-4deg); animation: slip 0.8s 0.45s both cubic-bezier(0.2, 0.8, 0.2, 1); }
+.p2 { top: 66px; left: 190px; transform: rotate(5deg); animation: slip2 0.8s 0.55s both cubic-bezier(0.2, 0.8, 0.2, 1); }
+.doc-card {
+  position: absolute; right: 0; top: 0; display: flex; align-items: center; gap: 12px; background: #fff; color: var(--ink);
+  border-radius: 12px; padding: 12px 16px; box-shadow: 0 18px 40px rgba(0, 0, 0, 0.3); animation: pop 0.5s 0.85s both cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+.doc-card .ext { background: #fdecea; color: #b42318; border-color: #f7cfca; }
+.doc-card-text { display: flex; flex-direction: column; line-height: 1.3; }
+.doc-card-text small { color: var(--muted); }
+.lock-chip {
+  position: absolute; right: 24px; bottom: 6px; display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px;
+  border-radius: 999px; background: rgba(255, 255, 255, 0.1); color: #dfe7f2; font-size: 12.5px; font-weight: 600;
+  border: 1px solid rgba(255, 255, 255, 0.14); animation: pop 0.5s 1s both ease-out;
+}
+.lock-chip .icon { width: 15px; height: 15px; }
+@keyframes rise { from { opacity: 0; transform: translateY(28px); } }
+@keyframes slip { from { opacity: 0; transform: translateY(60px) rotate(-4deg); } to { transform: rotate(-4deg); } }
+@keyframes slip2 { from { opacity: 0; transform: translateY(60px) rotate(5deg); } to { transform: rotate(5deg); } }
+@keyframes pop { from { opacity: 0; transform: translateY(10px) scale(0.96); } }
+
+.login-main { display: grid; place-items: center; padding: 40px 32px; background: var(--surface); }
 .login-card { width: 100%; max-width: 380px; display: flex; flex-direction: column; gap: 16px; }
-.login-card h1 { font-size: 28px; }
+.login-logo { display: none; }
+.login-card h1 { font-size: 30px; margin-bottom: 0; }
+.login-card > .muted { margin: -8px 0 6px; }
 .login-card label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: 13.5px; }
+.login-card input:not([type='checkbox']) { padding: 11px 13px; font-size: 15px; }
+.pw-field { position: relative; display: block; }
+.pw-field input { padding-right: 44px !important; }
+.pw-toggle { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); background: none; border: none; color: var(--muted); padding: 8px; border-radius: var(--radius-s); cursor: pointer; display: grid; place-items: center; }
+.pw-toggle:hover { color: var(--ink); background: var(--paper); }
+.caps-warn { color: var(--manila-ink); font-weight: 600; font-size: 12.5px; }
+.login-help { font-size: 13px; text-align: center; margin: 4px 0 0; }
 
 /* ---------- Dashboard ---------- */
 .dash-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 24px; flex-wrap: wrap; }
@@ -358,9 +399,8 @@ legend { font-weight: 700; padding: 0 6px; }
   .grid-2, .share-add, .vis-options { grid-template-columns: 1fr; }
   .page-head { flex-direction: column; }
   .login-page { grid-template-columns: 1fr; }
-  .login-aside { padding: 28px; }
-  .login-stack { display: none; }
-  .login-claim { font-size: 20px; margin-top: 24px; }
+  .login-aside { display: none; }
+  .login-logo { display: block; }
   .explorer { flex-direction: column; height: auto; }
   .tree-pane { width: 100%; max-height: 240px; border-right: none; border-bottom: 1px solid var(--line); }
   .files-body { margin: 0 12px 16px; }
@@ -371,3 +411,20 @@ legend { font-weight: 700; padding: 0 6px; }
   .figure { border-left: none !important; border-top: 1px solid var(--line); }
   .figure:first-child { border-top: none; }
 }
+
+/* ---------- Email & sampah ---------- */
+.notify-box { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: var(--radius); background: var(--paper); }
+.small { font-size: 12.5px; }
+.attach-line { display: flex; align-items: center; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: #fafbfc; }
+.chips-input { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 8px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); cursor: text; font-weight: 400; }
+.chips-input:focus-within { border-color: var(--teal); box-shadow: var(--focus); }
+.chips-input input { border: none; padding: 4px; flex: 1; min-width: 180px; box-shadow: none !important; }
+.chip { display: inline-flex; align-items: center; gap: 6px; background: var(--teal-soft); color: var(--teal-dark); border-radius: var(--radius-s); padding: 3px 4px 3px 9px; font-size: 13px; font-weight: 600; }
+.chip button { background: none; border: none; color: inherit; cursor: pointer; font-size: 11px; padding: 2px 5px; border-radius: 4px; }
+.chip button:hover { background: rgba(11, 110, 105, 0.15); }
+.suggest { list-style: none; margin: 0; padding: 4px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: 0 10px 24px rgba(23, 32, 51, 0.12); font-weight: 400; }
+.suggest li { padding: 7px 9px; border-radius: var(--radius-s); cursor: pointer; }
+.suggest li:hover { background: var(--teal-soft); }
+.trash-empty { display: flex; flex-direction: column; gap: 4px; align-items: center; }
+.trash-empty strong { color: var(--ink); }
+.mail-card .meta-grid { margin-bottom: 12px; }

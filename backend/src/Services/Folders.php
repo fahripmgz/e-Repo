@@ -27,7 +27,7 @@ final class Folders
 
     public static function find(int $id): ?array
     {
-        $row = Database::fetch('SELECT * FROM folders WHERE id = :id', ['id' => $id]);
+        $row = Database::fetch('SELECT * FROM folders WHERE id = :id AND deleted_at IS NULL', ['id' => $id]);
         return $row === null ? null : self::normalize($row);
     }
 
@@ -125,7 +125,7 @@ final class Folders
             $height++;
             [$in, $params] = Database::inClause('p', $level);
             $level = array_map('intval', array_column(
-                Database::fetchAll("SELECT id FROM folders WHERE parent_id IN ($in)", $params),
+                Database::fetchAll("SELECT id FROM folders WHERE parent_id IN ($in) AND deleted_at IS NULL", $params),
                 'id'
             ));
         }
@@ -140,7 +140,7 @@ final class Folders
         while ($level !== []) {
             [$in, $params] = Database::inClause('p', $level);
             $level = array_map('intval', array_column(
-                Database::fetchAll("SELECT id FROM folders WHERE parent_id IN ($in)", $params),
+                Database::fetchAll("SELECT id FROM folders WHERE parent_id IN ($in) AND deleted_at IS NULL", $params),
                 'id'
             ));
             $all = array_merge($all, $level);
@@ -181,7 +181,7 @@ final class Folders
             'SELECT name FROM folders
               WHERE space = :space
                 AND department_id <=> :dept AND owner_id <=> :owner
-                AND parent_id <=> :parent AND id <> :exclude',
+                AND parent_id <=> :parent AND id <> :exclude AND deleted_at IS NULL',
             [
                 'space' => $target['space'],
                 'dept' => $target['department_id'],
@@ -250,12 +250,12 @@ final class Folders
     {
         if ($target['space'] === 'personal') {
             return [
-                "$alias.space = 'personal' AND $alias.owner_id = :{$prefix}owner",
+                "$alias.deleted_at IS NULL AND $alias.space = 'personal' AND $alias.owner_id = :{$prefix}owner",
                 ["{$prefix}owner" => $target['owner_id']],
             ];
         }
         return [
-            "$alias.space = 'department' AND $alias.department_id = :{$prefix}dept",
+            "$alias.deleted_at IS NULL AND $alias.space = 'department' AND $alias.department_id = :{$prefix}dept",
             ["{$prefix}dept" => $target['department_id']],
         ];
     }

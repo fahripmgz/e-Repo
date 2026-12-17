@@ -41,6 +41,7 @@ async function doLogout() {
         <router-link to="/explorer" class="nav-item"><Icon name="folder" /> Folder dokumen</router-link>
         <router-link to="/documents" class="nav-item"><Icon name="search" /> Cari dokumen</router-link>
         <router-link to="/upload" class="nav-item"><Icon name="upload" /> Upload</router-link>
+        <router-link to="/trash" class="nav-item"><Icon name="trash" /> Sampah</router-link>
 
         <template v-if="hasRole('super_admin', 'dept_admin')">
           <p class="nav-label">Administrasi</p>

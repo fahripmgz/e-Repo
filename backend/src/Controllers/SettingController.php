@@ -7,7 +7,9 @@ namespace App\Controllers;
 use App\Core\Request;
 use App\Core\Response;
 use App\Services\Auth;
+use App\Core\HttpException;
 use App\Services\FileTypes;
+use App\Services\Mailer;
 use App\Services\Settings;
 use App\Services\Validator;
 
@@ -27,6 +29,7 @@ final class SettingController
         $appName = $request->string('app_name');
         $maxMb = filter_var($request->input('max_upload_mb'), FILTER_VALIDATE_INT);
         $extensions = $request->input('allowed_extensions', []);
+        $retention = filter_var($request->input('trash_retention_days', Settings::get('trash_retention_days')), FILTER_VALIDATE_INT);
         $hard = Settings::hardLimitMb();
 
         $v = new Validator();
@@ -42,15 +45,36 @@ final class SettingController
         } elseif (array_diff($extensions, FileTypes::supported()) !== []) {
             $v->add('allowed_extensions', 'Ada tipe file yang tidak didukung sistem.');
         }
+        if ($retention === false || $retention < 1 || $retention > 365) {
+            $v->add('trash_retention_days', 'Masa simpan Sampah harus 1 sampai 365 hari.');
+        }
         $v->assert();
 
         Settings::set([
+            'trash_retention_days' => (string) $retention,
             'app_name' => $appName,
             'max_upload_mb' => (string) $maxMb,
             'allowed_extensions' => implode(',', array_values(array_unique($extensions))),
         ]);
 
         Response::json(['data' => $this->payload()]);
+    }
+
+    /** POST /api/settings/test-email — kirim email uji ke alamat super admin sendiri */
+    public function testEmail(Request $request): void
+    {
+        $user = Auth::requireRole('super_admin');
+        $email = (string) \App\Core\Database::value('SELECT email FROM users WHERE id = :id', ['id' => $user['id']]);
+        if ($email === '') {
+            throw HttpException::validation(['email' => 'Isi dulu alamat email akun Anda (menu User) untuk menerima email uji.']);
+        }
+        $html = Mailer::layout('Email uji berhasil', '<p>Konfigurasi email server sudah benar. Notifikasi berbagi dan kirim dokumen siap dipakai.</p>');
+        $ok = Mailer::sendLogged('test', $user['id'], null, [$email], 'Email uji ' . Settings::get('app_name'), $html, 'Konfigurasi email server sudah benar.');
+        $error = $ok ? null : \App\Core\Database::value('SELECT error FROM email_logs WHERE user_id = :u ORDER BY id DESC LIMIT 1', ['u' => $user['id']]);
+        if (!$ok) {
+            throw new HttpException(502, 'Email uji gagal: ' . $error);
+        }
+        Response::json(['message' => "Email uji dikirim ke $email."]);
     }
 
     private function payload(): array
@@ -65,6 +89,8 @@ final class SettingController
             'allowed_extensions' => Settings::allowedExtensions(),
             'supported_types' => $types,
             'hard_limit_mb' => Settings::hardLimitMb(),
+            'trash_retention_days' => (int) Settings::get('trash_retention_days'),
+            'mail' => Mailer::info(),
         ];
     }
 }

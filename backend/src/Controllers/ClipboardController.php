@@ -224,7 +224,7 @@ final class ClipboardController
         ];
 
         $docIds = array_map('intval', array_column(
-            Database::fetchAll('SELECT id FROM documents WHERE folder_id = :f ORDER BY id', ['f' => $folder['id']]),
+            Database::fetchAll('SELECT id FROM documents WHERE folder_id = :f AND deleted_at IS NULL ORDER BY id', ['f' => $folder['id']]),
             'id'
         ));
         foreach ($docIds as $docId) {
@@ -238,7 +238,7 @@ final class ClipboardController
             }
         }
 
-        $children = Database::fetchAll('SELECT * FROM folders WHERE parent_id = :p ORDER BY name', ['p' => $folder['id']]);
+        $children = Database::fetchAll('SELECT * FROM folders WHERE parent_id = :p AND deleted_at IS NULL ORDER BY name', ['p' => $folder['id']]);
         foreach ($children as $child) {
             $this->copyFolderInto($user, Folders::normalize($child), $inner);
         }

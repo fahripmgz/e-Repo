@@ -13,6 +13,7 @@ final class Settings
         'app_name' => 'Repository Dokumen NYTGroup',
         'max_upload_mb' => '20',
         'allowed_extensions' => 'pdf,doc,docx,xls,xlsx,ppt,pptx,jpg,jpeg,png,txt,csv,zip',
+        'trash_retention_days' => '30',
     ];
 
     private static ?array $cache = null;
