@@ -525,3 +525,10 @@ legend { font-weight: 700; padding: 0 6px; }
 .smtp-presets { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .danger-link { color: var(--danger); font-size: 12.5px; font-weight: 600; }
 @media (max-width: 860px) { .mode-switch, .grid-3 { grid-template-columns: 1fr; } }
+
+/* ---------- Peringatan sesi ---------- */
+.session-warning { z-index: 400; }
+.session-warning .modal { max-width: 420px; }
+.sw-body { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px; padding-top: 28px; }
+.sw-body p { margin: 0; }
+.sw-clock { font-size: 40px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--manila-ink); background: var(--manila-soft); border-radius: var(--radius-l); padding: 6px 18px; }

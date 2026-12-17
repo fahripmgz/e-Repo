@@ -70,6 +70,7 @@ final class AuthController
         Response::json([
             'user' => Auth::publicUser($current),
             'csrf_token' => $csrf,
+            'session' => Session::status(),
         ]);
     }
 
@@ -89,6 +90,20 @@ final class AuthController
             'app_name' => Settings::get('app_name'),
             'branding' => Branding::info(),
         ]);
+    }
+
+    /** GET /api/auth/session — sisa waktu sesi (dipanggil dengan X-Passive: 1, tidak memperpanjang) */
+    public function session(Request $request): void
+    {
+        Auth::require();
+        Response::json(Session::status());
+    }
+
+    /** POST /api/auth/keepalive — tombol "Tetap masuk" / pengguna sedang aktif di halaman */
+    public function keepalive(Request $request): void
+    {
+        Auth::require();
+        Response::json(Session::status());
     }
 
     public function changePassword(Request $request): void

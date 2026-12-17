@@ -36,6 +36,8 @@ $router = new Router();
 $router->post('/api/auth/login', [AuthController::class, 'login']);
 $router->post('/api/auth/logout', [AuthController::class, 'logout']);
 $router->get('/api/auth/me', [AuthController::class, 'me']);
+$router->get('/api/auth/session', [AuthController::class, 'session']);
+$router->post('/api/auth/keepalive', [AuthController::class, 'keepalive']);
 $router->put('/api/auth/password', [AuthController::class, 'changePassword']);
 
 // Dokumen
@@ -95,7 +97,9 @@ $router->post('/api/trash/empty', [TrashController::class, 'empty']);
 
 try {
     $request = Request::capture();
-    Session::start();
+    // Request otomatis dari browser (cek notifikasi, cek sisa sesi) mengirim X-Passive: 1
+    // dan tidak memperpanjang sesi, sehingga timeout tetap berjalan saat komputer ditinggal.
+    Session::start($request->header('X-Passive') !== '1');
 
     // Proteksi CSRF: setiap request yang mengubah data dari user yang login
     // wajib menyertakan header X-CSRF-Token yang cocok dengan session.

@@ -8,6 +8,7 @@ use App\Core\Request;
 use App\Core\Response;
 use App\Services\Auth;
 use App\Core\HttpException;
+use App\Core\Session;
 use App\Services\Branding;
 use App\Services\FileTypes;
 use App\Services\MailConfig;
@@ -32,6 +33,8 @@ final class SettingController
         $companyName = $request->string('company_name', Settings::get('company_name'));
         $maxMb = filter_var($request->input('max_upload_mb'), FILTER_VALIDATE_INT);
         $extensions = $request->input('allowed_extensions', []);
+        $idle = filter_var($request->input('session_idle_minutes', Session::idleSeconds() / 60), FILTER_VALIDATE_INT);
+        $maxHours = filter_var($request->input('session_max_hours', Session::maxSeconds() / 3600), FILTER_VALIDATE_INT);
         $retention = filter_var($request->input('trash_retention_days', Settings::get('trash_retention_days')), FILTER_VALIDATE_INT);
         $hard = Settings::hardLimitMb();
 
@@ -52,6 +55,15 @@ final class SettingController
         } elseif (array_diff($extensions, FileTypes::supported()) !== []) {
             $v->add('allowed_extensions', 'Ada tipe file yang tidak didukung sistem.');
         }
+        if ($idle === false || $idle < 5 || $idle > 1440) {
+            $v->add('session_idle_minutes', 'Batas tidak aktif harus 5 sampai 1440 menit.');
+        }
+        if ($maxHours === false || $maxHours < 1 || $maxHours > 72) {
+            $v->add('session_max_hours', 'Batas maksimal sesi harus 1 sampai 72 jam.');
+        }
+        if ($idle !== false && $maxHours !== false && $idle > $maxHours * 60) {
+            $v->add('session_idle_minutes', 'Batas tidak aktif tidak boleh lebih lama dari batas maksimal sesi.');
+        }
         if ($retention === false || $retention < 1 || $retention > 365) {
             $v->add('trash_retention_days', 'Masa simpan Sampah harus 1 sampai 365 hari.');
         }
@@ -59,6 +71,8 @@ final class SettingController
 
         Settings::set([
             'trash_retention_days' => (string) $retention,
+            'session_idle_minutes' => (string) $idle,
+            'session_max_hours' => (string) $maxHours,
             'app_name' => $appName,
             'company_name' => $companyName,
             'max_upload_mb' => (string) $maxMb,
@@ -148,6 +162,8 @@ final class SettingController
             'supported_types' => $types,
             'hard_limit_mb' => Settings::hardLimitMb(),
             'trash_retention_days' => (int) Settings::get('trash_retention_days'),
+            'session_idle_minutes' => intdiv(Session::idleSeconds(), 60),
+            'session_max_hours' => intdiv(Session::maxSeconds(), 3600),
             'mail' => Mailer::info(),
             'mail_config' => MailConfig::form(),
         ];

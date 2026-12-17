@@ -1,6 +1,7 @@
 import { reactive } from 'vue'
 import { api, setCsrfToken } from './api.js'
 import { startNotifications, stopNotifications } from './notifications.js'
+import { startSessionTimer, stopSessionTimer } from './sessionTimer.js'
 
 export const session = reactive({
   user: null,
@@ -39,7 +40,10 @@ export function loadSession(force = false) {
         session.user = res.user
         applyBranding(res.branding || { app_name: res.app_name })
         setCsrfToken(res.csrf_token)
-        if (res.user) startNotifications()
+        if (res.user) {
+          startNotifications()
+          return api('/auth/session', { passive: true }).then(startSessionTimer)
+        }
       })
       .catch(() => {
         session.user = null
@@ -57,6 +61,7 @@ export async function login(username, password) {
   session.user = res.user
   setCsrfToken(res.csrf_token)
   startNotifications()
+  startSessionTimer(res.session)
   return res.user
 }
 
@@ -72,6 +77,7 @@ export function clearSession() {
   session.user = null
   setCsrfToken(null)
   stopNotifications()
+  stopSessionTimer()
 }
 
 export function hasRole(...roles) {

@@ -224,6 +224,14 @@ def run(admin, created):
     codes = [Client().login(fake_user, 'x').status for _ in range(6)]
     # Bisa terkunci lebih awal oleh rate limit nginx (10 login/menit per IP) — itu juga benar.
     check('Brute force: paling lambat percobaan ke-6 dikunci 429', codes[0] == 401 and codes[5] == 429 and set(codes) <= {401, 429}, codes)
+    st1 = c_a1.get('/api/auth/session', headers={'X-Passive': '1'}).json
+    check('Status sesi tersedia (sisa waktu & batas)', st1 and st1['idle_left'] > 0 and st1['absolute_left'] > 0, st1)
+    time.sleep(2.2)
+    c_a1.get('/api/notifications/unread-count', headers={'X-Passive': '1'})
+    st2 = c_a1.get('/api/auth/session', headers={'X-Passive': '1'}).json
+    check('Request otomatis (pasif) tidak memperpanjang sesi', st2['idle_left'] <= st1['idle_left'] - 2, (st1, st2))
+    st3 = c_a1.post('/api/auth/keepalive').json
+    check('"Tetap masuk" memperpanjang sesi', st3['idle_left'] >= st2['idle_left'] + 2, (st2, st3))
     tmp = Client()
     tmp.login(ua2['username'], PASSWORD)
     tmp.post('/api/auth/logout')

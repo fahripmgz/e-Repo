@@ -90,6 +90,8 @@ function apply(data) {
     max_upload_mb: data.max_upload_mb,
     allowed_extensions: [...data.allowed_extensions],
     trash_retention_days: data.trash_retention_days,
+    session_idle_minutes: data.session_idle_minutes,
+    session_max_hours: data.session_max_hours,
   }
   mail.value = data.mail
   mailForm.value = { ...data.mail_config, password: '', clear_password: false }
@@ -207,6 +209,24 @@ async function save() {
           </label>
         </div>
         <span v-if="errors.allowed_extensions" class="field-error">{{ errors.allowed_extensions }}</span>
+      </fieldset>
+
+      <fieldset>
+        <legend>Keamanan sesi login</legend>
+        <div class="grid-2">
+          <label>
+            Keluar otomatis bila tidak aktif (menit)
+            <input v-model.number="form.session_idle_minutes" type="number" min="5" max="1440" required />
+            <small class="muted">Peringatan muncul 1 menit sebelumnya. Bawaan 120 menit.</small>
+            <span v-if="errors.session_idle_minutes" class="field-error">{{ errors.session_idle_minutes }}</span>
+          </label>
+          <label>
+            Batas maksimal sesi sejak login (jam)
+            <input v-model.number="form.session_max_hours" type="number" min="1" max="72" required />
+            <small class="muted">Wajib login ulang setelah ini walaupun tetap aktif. Bawaan 12 jam.</small>
+            <span v-if="errors.session_max_hours" class="field-error">{{ errors.session_max_hours }}</span>
+          </label>
+        </div>
       </fieldset>
 
       <label>

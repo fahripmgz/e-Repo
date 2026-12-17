@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { session, loadSession, clearSession } from './store.js'
-import { setUnauthorizedHandler } from './api.js'
+import { setUnauthorizedHandler, setActivityHandler } from './api.js'
+import { setExpiredHandler, noteActivity } from './sessionTimer.js'
 
 const routes = [
   { path: '/login', name: 'login', component: () => import('./views/LoginView.vue'), meta: { public: true } },
@@ -48,6 +49,15 @@ router.beforeEach(async (to) => {
   }
   if (to.name === 'login' && session.user) return { name: 'dashboard' }
   if (to.meta.roles && !to.meta.roles.includes(session.user.role)) return { name: 'dashboard' }
+})
+
+setActivityHandler(noteActivity)
+
+// Sesi habis karena tidak aktif / batas maksimal: kembali ke login tanpa menunggu klik berikutnya.
+setExpiredHandler(() => {
+  if (!session.user) return
+  clearSession()
+  router.push({ name: 'login', query: { expired: '1' } })
 })
 
 setUnauthorizedHandler(() => {

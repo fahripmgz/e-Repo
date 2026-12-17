@@ -9,7 +9,7 @@ let timer = null
 
 export async function refreshUnread() {
   try {
-    notifications.unread = (await api('/notifications/unread-count')).unread
+    notifications.unread = (await api('/notifications/unread-count', { passive: true })).unread
   } catch {
     /* abaikan; dicoba lagi pada putaran berikutnya */
   }

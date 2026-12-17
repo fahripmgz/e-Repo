@@ -12,7 +12,11 @@ final class Session
 {
     private const COOKIE_NAME = 'NYTREPO_SID';
 
-    public static function start(): void
+    /**
+     * @param bool $touch false untuk request otomatis (mis. cek notifikasi berkala):
+     *                    request itu tidak dihitung sebagai aktivitas pengguna.
+     */
+    public static function start(bool $touch = true): void
     {
         if (session_status() === PHP_SESSION_ACTIVE) {
             return;
@@ -32,13 +36,19 @@ final class Session
         ]);
         session_start();
 
-        $timeout = Config::int('SESSION_IDLE_MINUTES', 120) * 60;
+        $now = time();
         $last = $_SESSION['last_activity'] ?? null;
-        if (is_int($last) && time() - $last > $timeout) {
+        $loginAt = $_SESSION['login_at'] ?? $last;
+        $idleExpired = is_int($last) && $now - $last > self::idleSeconds();
+        $absoluteExpired = is_int($loginAt) && $now - $loginAt > self::maxSeconds();
+        if ($idleExpired || $absoluteExpired) {
             self::destroy();
             session_start();
+            return;
         }
-        $_SESSION['last_activity'] = time();
+        if ($touch || !is_int($last)) {
+            $_SESSION['last_activity'] = $now;
+        }
     }
 
     /**
@@ -50,7 +60,45 @@ final class Session
         $_SESSION['user_id'] = $userId;
         $_SESSION['csrf'] = bin2hex(random_bytes(32));
         $_SESSION['last_activity'] = time();
+        $_SESSION['login_at'] = time();
         return $_SESSION['csrf'];
+    }
+
+    /** Batas tidak aktif (detik): Pengaturan super admin, atau SESSION_IDLE_MINUTES di .env. */
+    public static function idleSeconds(): int
+    {
+        $minutes = (int) \App\Services\Settings::get('session_idle_minutes');
+        if ($minutes <= 0) {
+            $minutes = Config::int('SESSION_IDLE_MINUTES', 120);
+        }
+        return max(5, $minutes) * 60;
+    }
+
+    /** Batas maksimal sesi sejak login (detik), walaupun pengguna terus aktif. */
+    public static function maxSeconds(): int
+    {
+        $hours = (int) \App\Services\Settings::get('session_max_hours');
+        if ($hours <= 0) {
+            $hours = Config::int('SESSION_MAX_HOURS', 12);
+        }
+        return max(1, $hours) * 3600;
+    }
+
+    /** Sisa waktu sesi untuk ditampilkan di browser (tanpa memperpanjang sesi). */
+    public static function status(): array
+    {
+        $now = time();
+        $last = (int) ($_SESSION['last_activity'] ?? $now);
+        $loginAt = (int) ($_SESSION['login_at'] ?? $last);
+        $idleLeft = max(0, $last + self::idleSeconds() - $now);
+        $absoluteLeft = max(0, $loginAt + self::maxSeconds() - $now);
+        return [
+            'expires_in' => min($idleLeft, $absoluteLeft),
+            'idle_left' => $idleLeft,
+            'absolute_left' => $absoluteLeft,
+            'idle_seconds' => self::idleSeconds(),
+            'max_seconds' => self::maxSeconds(),
+        ];
     }
 
     public static function userId(): ?int

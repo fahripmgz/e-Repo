@@ -162,7 +162,7 @@ dibuat otomatis di volume penyimpanan (`.app_key`). Jika kunci hilang, cukup isi
 
 ## Pengujian sebelum live
 
-Rangkaian uji otomatis (122 uji: fungsional + keamanan) ada di `tests/api_test.py`, hanya butuh Python 3:
+Rangkaian uji otomatis (125 uji: fungsional + keamanan) ada di `tests/api_test.py`, hanya butuh Python 3:
 
 ```bash
 BASE_URL=http://localhost:8765 ADMIN_USER=superadmin ADMIN_PASS='password-super-admin' python3 tests/api_test.py
@@ -238,7 +238,8 @@ docker/
 - **Password:** `password_hash()` (bcrypt), rehash otomatis, minimal 8 karakter.
 - **Brute force:** login dikunci 15 menit setelah 5 kali gagal per username / 20 kali per IP.
 - **Rate limit nginx per IP:** API 30 req/detik (burst 60), login 10/menit (burst 20), upload 10/detik (burst 50).
-- **Session:** cookie HttpOnly + SameSite=Strict, ID diganti saat login, timeout idle, user dibaca ulang dari DB di setiap request (nonaktifkan akun = langsung keluar).
+- **Session:** cookie HttpOnly + SameSite=Strict, ID diganti saat login, user dibaca ulang dari DB di setiap request (nonaktifkan akun = langsung keluar).
+- **Timeout sesi:** keluar otomatis bila tidak aktif (bawaan 120 menit) dan batas maksimal sejak login (bawaan 12 jam), diatur Super Admin di Pengaturan. Peringatan muncul 1 menit sebelumnya dengan tombol *Tetap masuk*; cek notifikasi otomatis tidak memperpanjang sesi.
 - **CSRF:** semua request yang mengubah data wajib membawa header `X-CSRF-Token`.
 - **Hak akses dicek di server** untuk setiap endpoint; dokumen yang tidak boleh dilihat dijawab 404 agar keberadaannya tidak bocor.
 - **File upload:**

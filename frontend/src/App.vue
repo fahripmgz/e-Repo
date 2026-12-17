@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { session, logout, hasRole } from './store.js'
 import { ROLES } from './utils.js'
 import ToastHost from './components/ToastHost.vue'
+import SessionWarning from './components/SessionWarning.vue'
 import Icon from './components/Icon.vue'
 import NotificationBell from './components/NotificationBell.vue'
 import { notifications } from './notifications.js'
@@ -29,6 +30,7 @@ async function doLogout() {
 
 <template>
   <ToastHost />
+  <SessionWarning />
   <router-view v-if="bare" />
 
   <div v-else-if="session.user" class="shell">
