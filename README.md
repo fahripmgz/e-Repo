@@ -27,6 +27,7 @@ dengan pengaturan siapa yang boleh melihat dan mengunduh setiap dokumen.
 | Email | Notifikasi otomatis ke penerima saat dokumen dibagikan, dan kirim dokumen sebagai lampiran email (butuh izin unduh) |
 | Branding | Super Admin mengganti logo, ikon tab browser, nama aplikasi, dan nama perusahaan dari menu Pengaturan |
 | Notifikasi & Inbox | Lonceng notifikasi dengan jumlah belum dibaca, dan halaman Inbox per user (dibagikan, dikirim lewat email, dipindah ke Sampah, dipulihkan) |
+| Permintaan dokumen | Di Inbox: minta dokumen baru ke user atau department (semua anggota department bisa memproses), atau minta izin unduh untuk dokumen yang hanya bisa dilihat. Dipenuhi dengan membagikan dokumen asli (bisa dicabut kapan saja) |
 | Warna & label folder | Klik kanan folder → Warna & label: 8 pilihan warna dan label singkat (mis. Penting, Rahasia) |
 | Folder Dokumen | Pohon folder per department + **Folder Saya** (pribadi), breadcrumb, maks. 10 tingkat |
 | Copy / Cut / Paste | Dokumen dan folder (folder disalin beserta isinya), lewat tombol, klik kanan, atau Ctrl/⌘ + C / X / V |
@@ -44,6 +45,9 @@ dengan pengaturan siapa yang boleh melihat dan mengunduh setiap dokumen.
 
 Selalu punya akses penuh (lihat, unduh, ubah, hapus): **pemilik dokumen**, **Super Admin**,
 dan **Admin Department** untuk dokumen milik department-nya.
+
+Selain itu, user yang permintaannya dipenuhi mendapat akses per orang (lihat, atau lihat & unduh)
+ke dokumen itu, apa pun visibilitasnya. Akses ini tampil di halaman detail dokumen dan bisa dicabut pengelolanya.
 
 Semua aturan ini ada di satu file: `backend/src/Services/DocumentAccess.php`.
 
@@ -162,7 +166,7 @@ dibuat otomatis di volume penyimpanan (`.app_key`). Jika kunci hilang, cukup isi
 
 ## Pengujian sebelum live
 
-Rangkaian uji otomatis (125 uji: fungsional + keamanan) ada di `tests/api_test.py`, hanya butuh Python 3:
+Rangkaian uji otomatis (154 uji: fungsional + keamanan) ada di `tests/api_test.py`, hanya butuh Python 3:
 
 ```bash
 BASE_URL=http://localhost:8765 ADMIN_USER=superadmin ADMIN_PASS='password-super-admin' python3 tests/api_test.py
@@ -221,6 +225,10 @@ docker/
 | POST | `/api/settings/test-email` · `/api/settings/branding` | super admin |
 | GET | `/api/branding/logo` · `/api/branding/icon` | publik |
 | GET | `/api/notifications` · `/unread-count` · POST `/read` · `/clear-read` · DELETE `/{id}` | login |
+| GET/POST | `/api/requests?box=incoming\|outgoing&status=` · `/api/requests/summary` | login |
+| POST | `/api/requests/{id}/fulfill` · `/reject` | penerima permintaan / pengelola dokumen |
+| POST | `/api/requests/{id}/cancel` | peminta |
+| DELETE | `/api/documents/{id}/grants/{user}` | pengelola dokumen |
 | GET | `/api/dashboard` | login |
 | GET | `/api/explorer?space=&department_id=&folder_id=` | login |
 | GET/POST | `/api/folders` | login (sesuai ruang) |

@@ -16,6 +16,30 @@ const form = ref(null)
 const errors = ref({})
 const saving = ref(false)
 const emailing = ref(false)
+const requesting = ref(false)
+
+async function requestDownload() {
+  requesting.value = true
+  try {
+    await api('/requests', { method: 'POST', body: { kind: 'access', document_id: doc.value.id } })
+    doc.value.pending_access_request = true
+    toast(`Permintaan izin unduh dikirim ke ${doc.value.owner.name}.`)
+  } catch (e) {
+    toastError(e)
+  } finally {
+    requesting.value = false
+  }
+}
+
+async function revoke(g) {
+  if (!confirm(`Cabut akses ${g.name} ke dokumen ini?`)) return
+  try {
+    doc.value.grants = (await api(`/documents/${doc.value.id}/grants/${g.user_id}`, { method: 'DELETE' })).data.grants
+    toast(`Akses ${g.name} dicabut.`)
+  } catch (e) {
+    toastError(e)
+  }
+}
 
 const locationLink = computed(() => ({
   name: 'explorer',
@@ -65,7 +89,7 @@ async function save() {
         note: form.value.access.note,
       },
     })
-    doc.value = res.data
+    doc.value = { ...res.data, grants: doc.value.grants }
     fillForm(res.data)
     toast('Perubahan disimpan.')
   } catch (e) {
@@ -104,6 +128,8 @@ async function remove() {
           <a v-if="doc.previewable" :href="`/api/documents/${doc.id}/preview`" target="_blank" rel="noopener" class="btn">Lihat</a>
           <button v-if="doc.permissions.download" class="btn" @click="emailing = true">Kirim email</button>
           <a v-if="doc.permissions.download" :href="`/api/documents/${doc.id}/download`" class="btn primary">Unduh</a>
+          <button v-else-if="doc.pending_access_request" class="btn" disabled>Izin unduh sudah diminta</button>
+          <button v-else class="btn primary" :disabled="requesting" @click="requestDownload">Minta izin unduh</button>
         </div>
       </header>
 
@@ -136,6 +162,22 @@ async function remove() {
           </template>
         </dl>
       </div>
+
+      <section v-if="doc.grants && doc.grants.length" class="card">
+        <h2>Akses dari permintaan dokumen</h2>
+        <p class="muted small">Orang berikut mendapat akses karena permintaan mereka dipenuhi. Akses ini berlaku apa pun pengaturan visibilitas di bawah.</p>
+        <ul class="grant-list">
+          <li v-for="g in doc.grants" :key="g.user_id">
+            <span class="grow">
+              <strong>{{ g.name }}</strong> <span class="muted">{{ g.department }}</span>
+              <small class="muted block">
+                {{ g.permission === 'download' ? 'Lihat dan unduh' : 'Lihat saja' }}, diberikan {{ g.granted_by ? 'oleh ' + g.granted_by + ' ' : '' }}{{ formatDate(g.created_at) }}
+              </small>
+            </span>
+            <button class="btn sm danger" @click="revoke(g)">Cabut akses</button>
+          </li>
+        </ul>
+      </section>
 
       <form v-if="form" class="card form" @submit.prevent="save">
         <h2>Ubah informasi &amp; hak akses</h2>

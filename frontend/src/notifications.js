@@ -2,14 +2,16 @@ import { reactive } from 'vue'
 import { api } from './api.js'
 
 // Jumlah notifikasi belum dibaca, diperbarui berkala (dan saat tab kembali aktif).
-export const notifications = reactive({ unread: 0 })
+export const notifications = reactive({ unread: 0, requests: 0 })
 
 const POLL_MS = 45000
 let timer = null
 
 export async function refreshUnread() {
   try {
-    notifications.unread = (await api('/notifications/unread-count', { passive: true })).unread
+    const res = await api('/notifications/unread-count', { passive: true })
+    notifications.unread = res.unread
+    notifications.requests = res.requests_open ?? 0
   } catch {
     /* abaikan; dicoba lagi pada putaran berikutnya */
   }
@@ -30,6 +32,7 @@ export function stopNotifications() {
   if (timer) clearInterval(timer)
   timer = null
   notifications.unread = 0
+  notifications.requests = 0
   document.removeEventListener('visibilitychange', onVisible)
 }
 

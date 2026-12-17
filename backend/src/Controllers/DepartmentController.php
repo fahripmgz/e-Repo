@@ -61,6 +61,7 @@ final class DepartmentController
             throw new HttpException(409, 'Department masih memiliki user atau dokumen, tidak dapat dihapus.');
         }
         Database::execute('DELETE FROM document_shares WHERE target_type = \'department\' AND target_id = :id', ['id' => $dept['id']]);
+        Database::execute('DELETE FROM document_requests WHERE target_type = \'department\' AND target_id = :id', ['id' => $dept['id']]);
         Database::execute('DELETE FROM departments WHERE id = :id', ['id' => $dept['id']]);
         Response::noContent();
     }

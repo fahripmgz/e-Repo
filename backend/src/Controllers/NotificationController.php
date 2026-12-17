@@ -32,7 +32,10 @@ final class NotificationController
     {
         $user = Auth::require();
         Session::release();
-        Response::json(['unread' => Notifications::unreadCount($user['id'])]);
+        Response::json([
+            'unread' => Notifications::unreadCount($user['id']),
+            'requests_open' => RequestController::incomingOpenCount($user),
+        ]);
     }
 
     /** POST /api/notifications/read {ids: [..]} atau {all: true} */
@@ -42,7 +45,10 @@ final class NotificationController
         $all = filter_var($request->input('all', false), FILTER_VALIDATE_BOOLEAN);
         $ids = $request->input('ids', []);
         Notifications::markRead($user['id'], $all ? null : (is_array($ids) ? $ids : []));
-        Response::json(['unread' => Notifications::unreadCount($user['id'])]);
+        Response::json([
+            'unread' => Notifications::unreadCount($user['id']),
+            'requests_open' => RequestController::incomingOpenCount($user),
+        ]);
     }
 
     /** DELETE /api/notifications/{id} */
@@ -50,7 +56,10 @@ final class NotificationController
     {
         $user = Auth::require();
         Notifications::delete($user['id'], $request->param('id'));
-        Response::json(['unread' => Notifications::unreadCount($user['id'])]);
+        Response::json([
+            'unread' => Notifications::unreadCount($user['id']),
+            'requests_open' => RequestController::incomingOpenCount($user),
+        ]);
     }
 
     /** POST /api/notifications/clear-read — hapus semua yang sudah dibaca */
@@ -58,6 +67,9 @@ final class NotificationController
     {
         $user = Auth::require();
         Notifications::delete($user['id'], null);
-        Response::json(['unread' => Notifications::unreadCount($user['id'])]);
+        Response::json([
+            'unread' => Notifications::unreadCount($user['id']),
+            'requests_open' => RequestController::incomingOpenCount($user),
+        ]);
     }
 }

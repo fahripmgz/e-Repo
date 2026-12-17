@@ -117,6 +117,7 @@ final class UserController
         $this->guardSelfAndLastAdmin($actor, $target, 'user', false);
 
         Database::execute('DELETE FROM document_shares WHERE target_type = \'user\' AND target_id = :id', ['id' => $target['id']]);
+        Database::execute('DELETE FROM document_requests WHERE target_type = \'user\' AND target_id = :id', ['id' => $target['id']]);
         Database::execute('DELETE FROM users WHERE id = :id', ['id' => $target['id']]);
         Response::noContent();
     }

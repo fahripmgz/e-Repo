@@ -52,7 +52,8 @@ async function doLogout() {
         <router-link to="/upload" class="nav-item"><Icon name="upload" /> Upload</router-link>
         <router-link to="/inbox" class="nav-item">
           <Icon name="inbox" /> Inbox
-          <span v-if="notifications.unread" class="nav-count">{{ notifications.unread > 99 ? '99+' : notifications.unread }}</span>
+          <span v-if="notifications.requests" class="nav-count warm" :title="`${notifications.requests} permintaan dokumen menunggu`">{{ notifications.requests > 99 ? '99+' : notifications.requests }}</span>
+          <span v-if="notifications.unread" class="nav-count" :title="`${notifications.unread} notifikasi belum dibaca`">{{ notifications.unread > 99 ? '99+' : notifications.unread }}</span>
         </router-link>
         <router-link to="/trash" class="nav-item"><Icon name="trash" /> Sampah</router-link>
 

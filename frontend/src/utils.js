@@ -13,6 +13,13 @@ export function formatDate(value) {
   return d.toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
 
+export function formatDay(value) {
+  if (!value) return '-'
+  const d = new Date(value.slice(0, 10) + 'T00:00:00')
+  if (Number.isNaN(d.getTime())) return value
+  return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' })
+}
+
 export const VISIBILITY = {
   private: { label: 'Private', hint: 'Hanya Anda (dan admin department Anda)' },
   department: { label: 'Department', hint: 'Semua anggota department Anda' },

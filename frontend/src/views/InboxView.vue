@@ -1,12 +1,35 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import Icon from '../components/Icon.vue'
+import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api.js'
 import { notifications, setUnread } from '../notifications.js'
 import { formatDate, timeAgo } from '../utils.js'
 import { toastError } from '../toast.js'
+import RequestModal from '../components/RequestModal.vue'
+import RequestsPanel from '../components/RequestsPanel.vue'
+import { watch } from 'vue'
 
 const router = useRouter()
+const route = useRoute()
+const TABS = ['notifications', 'incoming', 'outgoing']
+const tab = ref(TABS.includes(route.query.tab) ? route.query.tab : 'notifications')
+const asking = ref(false)
+const panel = ref(null)
+
+watch(() => route.query.tab, (t) => {
+  tab.value = TABS.includes(t) ? t : 'notifications'
+  if (tab.value === 'notifications') load()
+})
+
+function setTab(t) {
+  router.replace({ query: t === 'notifications' ? {} : { tab: t } })
+}
+
+function requestSent() {
+  if (tab.value === 'outgoing') panel.value?.load()
+  else setTab('outgoing')
+}
 const filter = ref('all')
 const items = ref([])
 const total = ref(0)
@@ -20,6 +43,9 @@ const TYPE_LABEL = {
   email: 'Email',
   trash: 'Sampah',
   restore: 'Dipulihkan',
+  request: 'Permintaan',
+  request_done: 'Dipenuhi',
+  request_rejected: 'Ditolak',
 }
 
 async function load() {
@@ -74,7 +100,7 @@ async function clearRead() {
   load()
 }
 
-onMounted(load)
+onMounted(() => tab.value === 'notifications' && load())
 </script>
 
 <template>
@@ -82,14 +108,29 @@ onMounted(load)
     <header class="page-head">
       <div>
         <h1>Inbox</h1>
-        <p class="muted">Pemberitahuan tentang dokumen yang dibagikan, dikirim, atau dipindahkan ke Sampah.</p>
+        <p class="muted">Pemberitahuan dan permintaan dokumen dari user atau department lain.</p>
       </div>
       <div class="head-actions">
-        <button class="btn" :disabled="!notifications.unread" @click="readAll">Tandai semua dibaca</button>
-        <button class="btn" @click="clearRead">Hapus yang sudah dibaca</button>
+        <template v-if="tab === 'notifications'">
+          <button class="btn" :disabled="!notifications.unread" @click="readAll">Tandai semua dibaca</button>
+          <button class="btn" @click="clearRead">Hapus yang sudah dibaca</button>
+        </template>
+        <button class="btn primary" @click="asking = true"><Icon name="plus" /> Minta dokumen</button>
       </div>
     </header>
 
+    <nav class="inbox-tabs" aria-label="Bagian inbox">
+      <button :class="{ active: tab === 'notifications' }" @click="setTab('notifications')">
+        Notifikasi <span v-if="notifications.unread" class="tab-count">{{ notifications.unread }}</span>
+      </button>
+      <button :class="{ active: tab === 'incoming' }" @click="setTab('incoming')">
+        Permintaan masuk <span v-if="notifications.requests" class="tab-count warm">{{ notifications.requests }}</span>
+      </button>
+      <button :class="{ active: tab === 'outgoing' }" @click="setTab('outgoing')">Permintaan saya</button>
+    </nav>
+
+    <RequestsPanel v-if="tab !== 'notifications'" ref="panel" :box="tab" />
+    <template v-else>
     <div class="tabs">
       <button :class="{ active: filter === 'all' }" @click="setFilter('all')">Semua</button>
       <button :class="{ active: filter === 'unread' }" @click="setFilter('unread')">
@@ -126,5 +167,8 @@ onMounted(load)
       <span>Halaman {{ page }} dari {{ totalPages }}</span>
       <button class="btn sm" :disabled="page >= totalPages" @click="page++; load()">Berikutnya ›</button>
     </div>
+    </template>
+
+    <RequestModal v-if="asking" @close="asking = false" @sent="requestSent" />
   </div>
 </template>

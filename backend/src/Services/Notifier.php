@@ -13,6 +13,57 @@ use App\Core\Database;
 final class Notifier
 {
     /**
+     * Notifikasi di aplikasi + email (bila aktif) untuk sekelompok user.
+     *
+     * @param list<int> $userIds
+     */
+    public static function notifyUsers(
+        array $userIds,
+        array $actor,
+        string $type,
+        string $title,
+        ?string $body,
+        ?string $link,
+        ?int $documentId,
+        string $emailHeading,
+        string $emailButton
+    ): void {
+        $userIds = array_values(array_unique(array_filter(array_map('intval', $userIds), static fn ($id) => $id !== $actor['id'])));
+        if ($userIds === []) {
+            return;
+        }
+        Notifications::create($userIds, $type, $title, $body, $link, $documentId, $actor['id']);
+
+        if (!Mailer::enabled()) {
+            return;
+        }
+        [$in, $params] = Database::inClause('nu', $userIds);
+        $recipients = Database::fetchAll(
+            "SELECT id, name, email FROM users WHERE id IN ($in) AND is_active = 1 AND email IS NOT NULL AND email <> ''",
+            $params
+        );
+        if ($recipients === []) {
+            return;
+        }
+        Mailer::defer(static function () use ($recipients, $actor, $title, $body, $link, $documentId, $emailHeading, $emailButton) {
+            $url = Mailer::appUrl() . ($link ?? '/inbox');
+            foreach ($recipients as $r) {
+                $html = Mailer::layout(
+                    $emailHeading,
+                    '<p>Halo ' . htmlspecialchars($r['name']) . ',</p><p><strong>' . htmlspecialchars($title) . '</strong></p>'
+                    . ($body ? '<p style="background:#f3f5f8;border-left:3px solid #e2ae3a;padding:10px 14px;margin:16px 0">'
+                        . nl2br(htmlspecialchars($body)) . '</p>' : '')
+                    . '<p style="color:#677487">Login diperlukan untuk memproses atau membuka dokumen.</p>',
+                    $emailButton,
+                    $url
+                );
+                $text = "Halo {$r['name']},\n\n$title\n\n" . ($body ? "$body\n\n" : '') . "Buka: $url\n";
+                Mailer::sendLogged('request', $actor['id'], $documentId, [$r['email']], $title, $html, $text);
+            }
+        });
+    }
+
+    /**
      * @param array $sharer user yang membagikan
      * @param array{id: int, title: string} $doc
      * @param list<array{type: string, id: int, permission: string}> $newShares target yang BARU ditambahkan

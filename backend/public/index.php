@@ -13,6 +13,7 @@ use App\Controllers\ClipboardController;
 use App\Controllers\DashboardController;
 use App\Controllers\FolderController;
 use App\Controllers\NotificationController;
+use App\Controllers\RequestController;
 use App\Controllers\DepartmentController;
 use App\Controllers\DocumentController;
 use App\Controllers\SettingController;
@@ -88,6 +89,15 @@ $router->get('/api/notifications/unread-count', [NotificationController::class, 
 $router->post('/api/notifications/read', [NotificationController::class, 'markRead']);
 $router->post('/api/notifications/clear-read', [NotificationController::class, 'clearRead']);
 $router->delete('/api/notifications/{id}', [NotificationController::class, 'destroy']);
+
+// Permintaan dokumen
+$router->get('/api/requests', [RequestController::class, 'index']);
+$router->get('/api/requests/summary', [RequestController::class, 'summary']);
+$router->post('/api/requests', [RequestController::class, 'store']);
+$router->post('/api/requests/{id}/fulfill', [RequestController::class, 'fulfill']);
+$router->post('/api/requests/{id}/reject', [RequestController::class, 'reject']);
+$router->post('/api/requests/{id}/cancel', [RequestController::class, 'cancel']);
+$router->delete('/api/documents/{id}/grants/{user}', [DocumentController::class, 'revokeGrant']);
 
 // Sampah
 $router->get('/api/trash', [TrashController::class, 'index']);

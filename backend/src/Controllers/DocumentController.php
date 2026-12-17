@@ -27,7 +27,7 @@ final class DocumentController
 {
     private const MAX_SHARES = 200;
 
-    /** GET /api/documents?scope=accessible|mine|department|shared|public&q=&page=&per_page= */
+    /** GET /api/documents?scope=accessible|mine|department|shared|public|manageable&q=&page=&per_page= */
     public function index(Request $request): void
     {
         $user = Auth::require();
@@ -76,8 +76,53 @@ final class DocumentController
         $data = self::present($doc, $perm);
         if ($perm['manage']) {
             $data['shares'] = $this->sharesOf((int) $doc['id']);
+            $data['grants'] = $this->grantsOf((int) $doc['id']);
+        } elseif (!$perm['download']) {
+            $data['pending_access_request'] = Database::value(
+                "SELECT id FROM document_requests WHERE requester_id = :me AND kind = 'access' AND document_id = :d AND status = 'open'",
+                ['me' => $user['id'], 'd' => $doc['id']]
+            ) !== null;
         }
         Response::json(['data' => $data]);
+    }
+
+    /** DELETE /api/documents/{id}/grants/{user} — cabut akses yang diberikan lewat permintaan */
+    public function revokeGrant(Request $request): void
+    {
+        $user = Auth::require();
+        [$doc, $perm] = DocumentAccess::load($user, $request->param('id'));
+        if (!$perm['manage']) {
+            throw HttpException::forbidden('Hanya pengelola dokumen yang bisa mencabut akses.');
+        }
+        $deleted = Database::execute(
+            'DELETE FROM document_grants WHERE document_id = :d AND user_id = :u',
+            ['d' => $doc['id'], 'u' => $request->param('user')]
+        );
+        if ($deleted === 0) {
+            throw HttpException::notFound('Akses tidak ditemukan.');
+        }
+        Response::json(['data' => ['grants' => $this->grantsOf((int) $doc['id'])]]);
+    }
+
+    private function grantsOf(int $documentId): array
+    {
+        return array_map(static fn ($g) => [
+            'user_id' => (int) $g['user_id'],
+            'name' => $g['name'],
+            'department' => $g['department'],
+            'permission' => $g['permission'],
+            'request_id' => $g['request_id'] === null ? null : (int) $g['request_id'],
+            'granted_by' => $g['granted_by_name'],
+            'created_at' => $g['created_at'],
+        ], Database::fetchAll(
+            'SELECT g.*, u.name, dp.name AS department, gb.name AS granted_by_name
+               FROM document_grants g
+               JOIN users u ON u.id = g.user_id
+               JOIN departments dp ON dp.id = u.department_id
+               LEFT JOIN users gb ON gb.id = g.granted_by
+              WHERE g.document_id = :d ORDER BY g.created_at DESC',
+            ['d' => $documentId]
+        ));
     }
 
     /** POST /api/documents (multipart/form-data) */

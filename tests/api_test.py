@@ -175,6 +175,10 @@ def main():
     created = {'users': [], 'depts': [], 'docs': [], 'clients': {}}
     try:
         run(admin, created)
+    except Exception as e:  # pragma: no cover
+        import traceback
+        traceback.print_exc()
+        check('Rangkaian uji berjalan sampai selesai', False, repr(e))
     finally:
         cleanup(admin, created)
         report()
@@ -449,6 +453,62 @@ def run(admin, created):
         check('Kirim dokumen sebagai lampiran email', r.status == 200, r.body[:200])
     else:
         skip('Kirim dokumen lewat email', 'email belum aktif di server')
+
+    # ------------------------------------------------------------ permintaan dokumen
+    group('Permintaan dokumen')
+    r = c_b1.post('/api/requests', {'kind': 'new', 'target_type': 'department', 'target_id': dept_a,
+                                    'title': f'Laporan {RID}', 'message': 'Mohon kirim', 'permission': 'download'})
+    check('Minta dokumen baru ke department', r.status == 201, r.body[:200])
+    req_new = r.json['data']['id'] if r.status == 201 else 0
+    r = c_b1.post('/api/requests', {'kind': 'new', 'target_type': 'user', 'target_id': ub1['id'], 'title': 'Diri sendiri'})
+    check('Tidak bisa meminta ke diri sendiri (422)', r.status == 422, r.status)
+    r = c_b1.post('/api/requests', {'kind': 'new', 'target_type': 'user', 'target_id': ua1['id'], 'title': 'x', 'due_date': '2000-01-01'})
+    check('Judul terlalu pendek & tanggal lampau ditolak (422)', r.status == 422 and len(r.json['errors']) >= 2, r.body[:200])
+    inc_a2 = c_a2.get('/api/requests?box=incoming').json['data']
+    check('Semua anggota department tujuan melihat permintaan', any(x['id'] == req_new and x['can_handle'] for x in inc_a2))
+    check('Anggota department tujuan diberi notifikasi',
+          any(x['type'] == 'request' for x in c_a2.get('/api/notifications').json['data']))
+    check('User department lain tidak melihat permintaan', c_b1.get('/api/requests?box=incoming').json['data'] == [])
+    check('Peminta melihatnya di "Permintaan saya"', any(x['id'] == req_new for x in c_b1.get('/api/requests?box=outgoing').json['data']))
+    check('Ringkasan jumlah permintaan masuk', c_a2.get('/api/requests/summary', headers={'X-Passive': '1'}).json['incoming_open'] >= 1)
+    r = c_a2.post(f'/api/requests/{req_new}/fulfill', {'document_id': d_dept})
+    check('Tidak bisa memberikan dokumen milik orang lain (403)', r.status == 403, r.status)
+    check('Peminta belum bisa melihat dokumen privat', not can_get(c_b1, d_priv))
+    r = c_a1.post(f'/api/requests/{req_new}/fulfill', {'document_id': d_priv, 'permission': 'download', 'note': 'Ini dia'})
+    check('Penuhi permintaan dengan dokumen sendiri', r.status == 200 and r.json['data']['status'] == 'fulfilled', r.body[:200])
+    check('Peminta kini bisa melihat & mengunduh', can_get(c_b1, d_priv) and c_b1.get(f'/api/documents/{d_priv}').json['data']['permissions']['download'])
+    check('Dokumen muncul di "Dibagikan ke saya" peminta',
+          any(x['id'] == d_priv for x in c_b1.get('/api/documents?scope=shared').json['data']))
+    check('Peminta diberi notifikasi',
+          any(x['type'] == 'request_done' for x in c_b1.get('/api/notifications').json['data']))
+    check('Permintaan yang sudah dipenuhi tidak bisa diproses lagi (409)',
+          c_a2.post(f'/api/requests/{req_new}/reject', {}).status == 409)
+    grants = c_a1.get(f'/api/documents/{d_priv}').json['data'].get('grants', [])
+    check('Pemilik melihat daftar akses dari permintaan', any(g['user_id'] == ub1['id'] for g in grants), grants)
+    check('Penerima tidak bisa mencabut akses (403)', c_b1.delete(f'/api/documents/{d_priv}/grants/{ub1["id"]}').status == 403)
+    r = c_a1.delete(f'/api/documents/{d_priv}/grants/{ub1["id"]}')
+    check('Pemilik mencabut akses', r.status == 200 and not can_get(c_b1, d_priv), r.status)
+
+    # Minta izin unduh untuk dokumen "hanya lihat"
+    r = c_b1.post('/api/requests', {'kind': 'access', 'document_id': d_share})
+    check('Minta izin unduh dokumen "hanya lihat"', r.status == 201 and r.json['data']['target']['id'] == ua1['id'], r.body[:200])
+    req_acc = r.json['data']['id'] if r.status == 201 else 0
+    check('Permintaan akses ganda ditolak (409)', c_b1.post('/api/requests', {'kind': 'access', 'document_id': d_share}).status == 409)
+    check('Detail dokumen menandai permintaan tertunda', c_b1.get(f'/api/documents/{d_share}').json['data'].get('pending_access_request') is True)
+    check('Minta akses dokumen yang tidak terlihat → 404', c_b1.post('/api/requests', {'kind': 'access', 'document_id': d_priv}).status == 404)
+    check('Minta akses padahal sudah bisa unduh → 409', c_a2.post('/api/requests', {'kind': 'access', 'document_id': d_pub}).status in (404, 409))
+    check('User lain tidak bisa memproses permintaan orang (404)', c_a2.post(f'/api/requests/{req_acc}/fulfill', {}).status == 404)
+    r = c_a1.post(f'/api/requests/{req_acc}/reject', {'note': 'Belum final'})
+    check('Pemilik menolak permintaan', r.status == 200 and r.json['data']['status'] == 'rejected', r.body[:200])
+    check('Peminta diberi tahu penolakan', any(x['type'] == 'request_rejected' for x in c_b1.get('/api/notifications').json['data']))
+    r = c_b1.post('/api/requests', {'kind': 'access', 'document_id': d_share})
+    req_acc2 = r.json['data']['id'] if r.status == 201 else 0
+    r = c_a1.post(f'/api/requests/{req_acc2}/fulfill', {'permission': 'download'})
+    check('Setelah dipenuhi, penerima bisa mengunduh', r.status == 200 and c_b1.get(f'/api/documents/{d_share}/download').status == 200, r.body[:200])
+    r = c_b1.post('/api/requests', {'kind': 'new', 'target_type': 'user', 'target_id': ua2['id'], 'title': f'Batal {RID}'})
+    rid_c = r.json['data']['id'] if r.status == 201 else 0
+    check('Orang lain tidak bisa membatalkan (404)', c_a2.post(f'/api/requests/{rid_c}/cancel').status == 404)
+    check('Peminta membatalkan permintaan', c_b1.post(f'/api/requests/{rid_c}/cancel').json['data']['status'] == 'cancelled')
 
     # ------------------------------------------------------------ branding
     group('Branding')
