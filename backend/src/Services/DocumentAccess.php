@@ -25,6 +25,12 @@ final class DocumentAccess
 {
     public const VISIBILITIES = ['private', 'department', 'shared', 'public'];
 
+    /** Kolom & join standar saat mengambil dokumen untuk ditampilkan. */
+    public const SELECT_COLUMNS = 'd.*, u.name AS owner_name, dep.name AS department_name, fo.name AS folder_name';
+    public const JOINS = 'JOIN users u ON u.id = d.owner_id
+                          JOIN departments dep ON dep.id = d.department_id
+                          LEFT JOIN folders fo ON fo.id = d.folder_id';
+
     /**
      * @param list<string> $sharePermissions izin dari share yang cocok untuk user ini ('view'/'download')
      * @return array{view: bool, download: bool, manage: bool}
@@ -34,9 +40,12 @@ final class DocumentAccess
         $isOwner = (int) $doc['owner_id'] === $user['id'];
         $sameDept = (int) $doc['department_id'] === $user['department_id'];
 
+        // Admin department tidak ikut mengelola dokumen yang disimpan di "Folder Saya" anggotanya.
+        $inDepartmentSpace = ($doc['space'] ?? 'department') === 'department';
+
         $manage = Auth::isSuperAdmin($user)
             || $isOwner
-            || ($user['role'] === 'dept_admin' && $sameDept);
+            || ($user['role'] === 'dept_admin' && $sameDept && $inDepartmentSpace);
 
         $visibility = $doc['visibility'];
         $view = $manage
@@ -107,7 +116,7 @@ final class DocumentAccess
         ];
 
         if ($user['role'] === 'dept_admin') {
-            $parts[] = 'd.department_id = :acc_dept3';
+            $parts[] = "(d.department_id = :acc_dept3 AND d.space = 'department')";
             $params['acc_dept3'] = $user['department_id'];
         }
 
@@ -152,10 +161,8 @@ final class DocumentAccess
     public static function load(array $user, int $id): array
     {
         $doc = Database::fetch(
-            'SELECT d.*, u.name AS owner_name, dep.name AS department_name
-               FROM documents d
-               JOIN users u ON u.id = d.owner_id
-               JOIN departments dep ON dep.id = d.department_id
+            'SELECT ' . self::SELECT_COLUMNS . '
+               FROM documents d ' . self::JOINS . '
               WHERE d.id = :id',
             ['id' => $id]
         );

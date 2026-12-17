@@ -22,6 +22,9 @@ dengan pengaturan siapa yang boleh melihat dan mengunduh setiap dokumen.
 | Izin | "Hanya lihat" atau "Lihat & unduh" |
 | Daftar dokumen | Tab: Semua, Dokumen Saya, Department Saya, Dibagikan ke Saya, Publik + pencarian |
 | Preview | PDF, JPG, PNG, TXT langsung di browser |
+| Folder Dokumen | Pohon folder per department + **Folder Saya** (pribadi), breadcrumb, maks. 10 tingkat |
+| Copy / Cut / Paste | Dokumen dan folder (folder disalin beserta isinya), lewat tombol, klik kanan, atau Ctrl/⌘ + C / X / V |
+| Drag & drop | Seret dokumen/folder ke folder lain untuk memindah (tahan Ctrl / ⌥ Option untuk menyalin); seret file **atau folder** dari Finder/Explorer untuk upload |
 | Pengaturan | Super admin mengatur batas ukuran upload global & tipe file yang diizinkan |
 
 ### Aturan hak akses
@@ -37,6 +40,33 @@ Selalu punya akses penuh (lihat, unduh, ubah, hapus): **pemilik dokumen**, **Sup
 dan **Admin Department** untuk dokumen milik department-nya.
 
 Semua aturan ini ada di satu file: `backend/src/Services/DocumentAccess.php`.
+
+### Aturan folder
+
+| Ruang | Siapa yang melihat folder | Buat folder | Ganti nama / pindah / hapus folder |
+|---|---|---|---|
+| Department | Semua anggota department (super admin: semua department) | Semua anggota | Pembuat folder, admin department, super admin |
+| Folder Saya | Hanya pemilik | Pemilik | Pemilik |
+
+- Folder hanya mengatur **letak**. Siapa yang boleh membuka dokumen tetap ditentukan visibilitas dokumen.
+- **Pindah dokumen** butuh hak kelola dokumen. Ke Folder Saya hanya untuk dokumen milik sendiri; antar department hanya super admin.
+- **Salin dokumen** butuh izin unduh (dokumen "hanya lihat" tidak bisa disalin). Salinan menjadi milik penyalin:
+  visibilitas *Department* jika ditempel di folder department, *Private* jika di Folder Saya.
+- **Pindah folder** hanya di dalam ruang yang sama; untuk ke ruang lain gunakan Salin.
+- **Hapus folder** ikut menghapus subfolder & dokumen di dalamnya, dan ditolak jika ada dokumen yang tidak boleh Anda hapus.
+- Dokumen di **Folder Saya** tidak ikut dikelola admin department (super admin tetap bisa).
+
+### Shortcut di halaman Folder Dokumen
+
+| Tombol | Fungsi |
+|---|---|
+| Ctrl/⌘ + C, X, V | Salin, potong, tempel |
+| Ctrl/⌘ + A | Pilih semua |
+| Ctrl/⌘ + klik, Shift + klik | Pilih beberapa item |
+| F2 | Ganti nama |
+| Delete (Windows) / ⌘ + ⌫ (Mac) | Hapus |
+| Enter / klik ganda | Buka |
+| Backspace | Naik satu folder |
 
 ### Batas ukuran upload (3 lapis)
 
@@ -148,6 +178,11 @@ docker/
 | GET/PUT/DELETE | `/api/documents/{id}` | sesuai hak akses |
 | GET | `/api/documents/{id}/download` · `/preview` | sesuai hak akses |
 | GET | `/api/upload-rules` · `/api/directory` | login |
+| PUT | `/api/documents/{id}/rename` | pengelola dokumen |
+| GET | `/api/explorer?space=&department_id=&folder_id=` | login |
+| GET/POST | `/api/folders` | login (sesuai ruang) |
+| PUT/DELETE | `/api/folders/{id}` | pengelola folder |
+| POST | `/api/clipboard/paste` | login (copy / move) |
 | GET/POST/PUT/DELETE | `/api/users[/{id}]` | super admin, admin department |
 | GET/POST/PUT/DELETE | `/api/departments[/{id}]` | super admin |
 | GET/PUT | `/api/settings` | super admin |
@@ -187,5 +222,5 @@ docker/
 
 ## Rencana tahap berikutnya
 
-- **Tahap 2:** folder per department, audit log (siapa melihat/mengunduh/menghapus), kuota storage per department.
+- **Tahap 2 (lanjutan):** audit log (siapa melihat/mengunduh/menghapus), kuota storage per department.
 - **Tahap 3:** versioning dokumen, recycle bin, approval sebelum publish, notifikasi, login LDAP/Active Directory.

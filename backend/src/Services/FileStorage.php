@@ -27,13 +27,7 @@ final class FileStorage
     /** Memindahkan file upload ke storage, mengembalikan path relatif. */
     public static function store(string $tmpPath): string
     {
-        $dir = date('Y') . '/' . date('m');
-        $absDir = self::basePath() . '/' . $dir;
-        if (!is_dir($absDir) && !mkdir($absDir, 0750, true) && !is_dir($absDir)) {
-            throw new RuntimeException('Gagal membuat folder penyimpanan: ' . $absDir);
-        }
-
-        $relative = $dir . '/' . self::uuid();
+        $relative = self::newRelativePath();
         $target = self::basePath() . '/' . $relative;
 
         if (!move_uploaded_file($tmpPath, $target)) {
@@ -41,6 +35,32 @@ final class FileStorage
         }
         chmod($target, 0640);
         return $relative;
+    }
+
+    /** Menyalin file yang sudah tersimpan (untuk fitur copy-paste), mengembalikan path relatif baru. */
+    public static function copy(string $sourceRelative): string
+    {
+        $source = self::absolute($sourceRelative);
+        if (!is_file($source)) {
+            throw new RuntimeException('File sumber tidak ditemukan di server.');
+        }
+        $relative = self::newRelativePath();
+        $target = self::basePath() . '/' . $relative;
+        if (!copy($source, $target)) {
+            throw new RuntimeException('Gagal menyalin file.');
+        }
+        chmod($target, 0640);
+        return $relative;
+    }
+
+    private static function newRelativePath(): string
+    {
+        $dir = date('Y') . '/' . date('m');
+        $absDir = self::basePath() . '/' . $dir;
+        if (!is_dir($absDir) && !mkdir($absDir, 0750, true) && !is_dir($absDir)) {
+            throw new RuntimeException('Gagal membuat folder penyimpanan: ' . $absDir);
+        }
+        return $dir . '/' . self::uuid();
     }
 
     public static function absolute(string $relative): string

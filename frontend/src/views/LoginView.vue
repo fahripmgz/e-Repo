@@ -15,7 +15,7 @@ async function submit() {
   busy.value = true
   try {
     await login(username.value.trim(), password.value)
-    const target = typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/') ? route.query.redirect : '/documents'
+    const target = typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/') ? route.query.redirect : '/explorer'
     router.replace(target)
   } catch (e) {
     error.value = e.message

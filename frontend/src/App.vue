@@ -37,8 +37,11 @@ async function doLogout() {
 
       <nav>
         <p class="nav-label">Dokumen</p>
+        <router-link to="/explorer" class="nav-item">
+          <span class="ico">▣</span> Folder Dokumen
+        </router-link>
         <router-link to="/documents" class="nav-item">
-          <span class="ico">▤</span> Daftar Dokumen
+          <span class="ico">▤</span> Semua &amp; Pencarian
         </router-link>
         <router-link to="/upload" class="nav-item">
           <span class="ico">⤒</span> Upload Dokumen

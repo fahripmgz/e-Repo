@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api.js'
 import { formatBytes, formatDate } from '../utils.js'
@@ -14,6 +14,15 @@ const notFound = ref('')
 const form = ref(null)
 const errors = ref({})
 const saving = ref(false)
+
+const locationLink = computed(() => ({
+  name: 'explorer',
+  query: {
+    space: doc.value.space,
+    dept: doc.value.space === 'department' ? doc.value.department.id : undefined,
+    folder: doc.value.folder?.id,
+  },
+}))
 
 function fillForm(d) {
   form.value = {
@@ -66,7 +75,7 @@ async function remove() {
   try {
     await api(`/documents/${doc.value.id}`, { method: 'DELETE' })
     toast('Dokumen dihapus.')
-    router.push('/documents')
+    router.push(locationLink.value)
   } catch (e) {
     toastError(e)
   }
@@ -75,7 +84,7 @@ async function remove() {
 
 <template>
   <div class="page narrow">
-    <router-link to="/documents" class="back">‹ Kembali ke daftar</router-link>
+    <a class="back" href="#" @click.prevent="router.back()">‹ Kembali</a>
 
     <div v-if="notFound" class="card empty">{{ notFound }}</div>
 
@@ -97,6 +106,12 @@ async function remove() {
           <dd>
             <VisibilityBadge :value="doc.visibility" />
             <span v-if="!doc.permissions.download" class="muted"> · Anda hanya dapat melihat</span>
+          </dd>
+          <dt>Lokasi</dt>
+          <dd>
+            <router-link :to="locationLink">
+              {{ doc.space === 'personal' ? 'Folder Saya (' + doc.owner.name + ')' : doc.department.name }}<template v-if="doc.folder"> / {{ doc.folder.name }}</template>
+            </router-link>
           </dd>
           <dt>Pemilik</dt>
           <dd>{{ doc.owner.name }} — {{ doc.department.name }}</dd>

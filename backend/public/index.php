@@ -9,6 +9,8 @@ declare(strict_types=1);
 require dirname(__DIR__) . '/src/bootstrap.php';
 
 use App\Controllers\AuthController;
+use App\Controllers\ClipboardController;
+use App\Controllers\FolderController;
 use App\Controllers\DepartmentController;
 use App\Controllers\DocumentController;
 use App\Controllers\SettingController;
@@ -41,8 +43,17 @@ $router->put('/api/documents/{id}', [DocumentController::class, 'update']);
 $router->delete('/api/documents/{id}', [DocumentController::class, 'destroy']);
 $router->get('/api/documents/{id}/download', [DocumentController::class, 'download']);
 $router->get('/api/documents/{id}/preview', [DocumentController::class, 'preview']);
+$router->put('/api/documents/{id}/rename', [DocumentController::class, 'rename']);
 $router->get('/api/upload-rules', [DocumentController::class, 'uploadRules']);
 $router->get('/api/directory', [UserController::class, 'directory']);
+
+// Folder & explorer
+$router->get('/api/folders', [FolderController::class, 'tree']);
+$router->post('/api/folders', [FolderController::class, 'store']);
+$router->put('/api/folders/{id}', [FolderController::class, 'update']);
+$router->delete('/api/folders/{id}', [FolderController::class, 'destroy']);
+$router->get('/api/explorer', [FolderController::class, 'explorer']);
+$router->post('/api/clipboard/paste', [ClipboardController::class, 'paste']);
 
 // Administrasi
 $router->get('/api/departments', [DepartmentController::class, 'index']);

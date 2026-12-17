@@ -13,6 +13,7 @@ use App\Services\Auth;
 use App\Services\DocumentAccess;
 use App\Services\FileStorage;
 use App\Services\FileTypes;
+use App\Services\Folders;
 use App\Services\UploadRules;
 use App\Services\Validator;
 use finfo;
@@ -44,10 +45,7 @@ final class DocumentController
 
         $total = (int) Database::value("SELECT COUNT(*) FROM documents d WHERE $where", $params);
         $rows = Database::fetchAll(
-            "SELECT d.*, u.name AS owner_name, dep.name AS department_name
-               FROM documents d
-               JOIN users u ON u.id = d.owner_id
-               JOIN departments dep ON dep.id = d.department_id
+            'SELECT ' . DocumentAccess::SELECT_COLUMNS . ' FROM documents d ' . DocumentAccess::JOINS . "
               WHERE $where
               ORDER BY d.created_at DESC, d.id DESC
               LIMIT $perPage OFFSET $offset",
@@ -56,7 +54,7 @@ final class DocumentController
 
         $shareMap = DocumentAccess::sharePermissionsFor($user, array_map(static fn ($r) => (int) $r['id'], $rows));
         $data = array_map(
-            fn ($row) => $this->present($row, DocumentAccess::evaluate($user, $row, $shareMap[(int) $row['id']] ?? [])),
+            fn ($row) => self::present($row, DocumentAccess::evaluate($user, $row, $shareMap[(int) $row['id']] ?? [])),
             $rows
         );
 
@@ -71,7 +69,7 @@ final class DocumentController
     {
         $user = Auth::require();
         [$doc, $perm] = DocumentAccess::load($user, $request->param('id'));
-        $data = $this->present($doc, $perm);
+        $data = self::present($doc, $perm);
         if ($perm['manage']) {
             $data['shares'] = $this->sharesOf((int) $doc['id']);
         }
@@ -102,6 +100,16 @@ final class DocumentController
             ]);
         }
 
+        // Lokasi tujuan (department / Folder Saya + folder). Default: root department sendiri.
+        $folderRaw = $request->input('folder_id');
+        $deptRaw = $request->input('department_id');
+        $target = Folders::resolveTarget(
+            $user,
+            $request->string('space', 'department') ?: 'department',
+            ($deptRaw === null || $deptRaw === '') ? null : (int) $deptRaw,
+            ($folderRaw === null || $folderRaw === '') ? null : (int) $folderRaw
+        );
+
         $defaultTitle = pathinfo($originalName, PATHINFO_FILENAME);
         $meta = $this->validateMetadata($request, $defaultTitle, true);
 
@@ -109,19 +117,21 @@ final class DocumentController
         $storedPath = FileStorage::store($file['tmp_name']);
 
         try {
-            $id = Database::transaction(function () use ($user, $meta, $originalName, $storedPath, $ext, $mime, $file, $sha256) {
+            $id = Database::transaction(function () use ($user, $target, $meta, $originalName, $storedPath, $ext, $mime, $file, $sha256) {
                 $id = Database::insert(
                     'INSERT INTO documents
-                        (title, description, owner_id, department_id, visibility, allow_download,
+                        (title, description, owner_id, department_id, space, folder_id, visibility, allow_download,
                          original_name, stored_path, extension, mime_type, size_bytes, sha256)
                      VALUES
-                        (:title, :description, :owner, :dept, :visibility, :allow_download,
+                        (:title, :description, :owner, :dept, :space, :folder, :visibility, :allow_download,
                          :original, :stored, :ext, :mime, :size, :sha)',
                     [
                         'title' => $meta['title'],
                         'description' => $meta['description'],
                         'owner' => $user['id'],
-                        'dept' => $user['department_id'],
+                        'dept' => $target['space'] === 'department' ? $target['department_id'] : $user['department_id'],
+                        'space' => $target['space'],
+                        'folder' => $target['folder_id'],
                         'visibility' => $meta['visibility'],
                         'allow_download' => $meta['allow_download'] ? 1 : 0,
                         'original' => $originalName,
@@ -141,7 +151,7 @@ final class DocumentController
         }
 
         [$doc, $perm] = DocumentAccess::load($user, $id);
-        $data = $this->present($doc, $perm);
+        $data = self::present($doc, $perm);
         $data['shares'] = $this->sharesOf($id);
         Response::json(['data' => $data], 201);
     }
@@ -176,7 +186,7 @@ final class DocumentController
         });
 
         [$doc, $perm] = DocumentAccess::load($user, $id);
-        $data = $this->present($doc, $perm);
+        $data = self::present($doc, $perm);
         $data['shares'] = $this->sharesOf($id);
         Response::json(['data' => $data]);
     }
@@ -218,6 +228,27 @@ final class DocumentController
             throw new HttpException(415, 'Tipe file ini tidak bisa ditampilkan di browser.');
         }
         FileStorage::send((string) $doc['stored_path'], $type, (string) $doc['original_name'], true);
+    }
+
+    /** PUT /api/documents/{id}/rename — ganti judul saja (dipakai explorer). */
+    public function rename(Request $request): void
+    {
+        $user = Auth::require();
+        [$doc, $perm] = DocumentAccess::load($user, $request->param('id'));
+        if (!$perm['manage']) {
+            throw HttpException::forbidden('Hanya pemilik atau admin yang dapat mengganti nama dokumen ini.');
+        }
+        $title = $request->string('title');
+        $v = new Validator();
+        $v->required('title', $title, 'Judul');
+        if ($title !== '') {
+            $v->length('title', $title, 1, 200, 'Judul');
+        }
+        $v->assert();
+
+        Database::execute('UPDATE documents SET title = :t WHERE id = :id', ['t' => $title, 'id' => $doc['id']]);
+        [$doc, $perm] = DocumentAccess::load($user, (int) $doc['id']);
+        Response::json(['data' => self::present($doc, $perm)]);
     }
 
     /** GET /api/upload-rules — batas upload untuk user yang login */
@@ -415,7 +446,7 @@ final class DocumentController
         ], $rows);
     }
 
-    private function present(array $doc, array $perm): array
+    public static function present(array $doc, array $perm): array
     {
         return [
             'id' => (int) $doc['id'],
@@ -429,6 +460,8 @@ final class DocumentController
             'sha256' => $doc['sha256'],
             'owner' => ['id' => (int) $doc['owner_id'], 'name' => $doc['owner_name']],
             'department' => ['id' => (int) $doc['department_id'], 'name' => $doc['department_name']],
+            'space' => $doc['space'],
+            'folder' => $doc['folder_id'] === null ? null : ['id' => (int) $doc['folder_id'], 'name' => $doc['folder_name']],
             'previewable' => FileTypes::previewType((string) $doc['extension']) !== null,
             'created_at' => $doc['created_at'],
             'updated_at' => $doc['updated_at'],

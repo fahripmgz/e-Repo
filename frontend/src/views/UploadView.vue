@@ -1,19 +1,34 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { api, uploadDocument } from '../api.js'
 import { formatBytes } from '../utils.js'
 import { toast } from '../toast.js'
 import AccessEditor from '../components/AccessEditor.vue'
 
 const router = useRouter()
+const route = useRoute()
+
+// Lokasi tujuan (dikirim dari halaman Folder Dokumen). Tanpa query = root department sendiri.
+const target = {
+  space: route.query.space === 'personal' ? 'personal' : 'department',
+  department_id: route.query.department_id || '',
+  folder_id: route.query.folder_id || '',
+  label: route.query.label || '',
+}
+const fromExplorer = !!route.query.space
 const rules = ref(null)
 const file = ref(null)
 const fileError = ref('')
 const dragging = ref(false)
 const title = ref('')
 const description = ref('')
-const access = ref({ visibility: 'private', allow_download: true, shares: [] })
+const access = ref({
+  // Di folder department, default terlihat oleh anggota department; di Folder Saya default private.
+  visibility: fromExplorer && target.space === 'department' ? 'department' : 'private',
+  allow_download: true,
+  shares: [],
+})
 const errors = ref({})
 const formError = ref('')
 const progress = ref(0)
@@ -51,6 +66,14 @@ function onDrop(e) {
   pick(e.dataTransfer.files[0])
 }
 
+function explorerQuery() {
+  return {
+    space: target.space,
+    dept: target.department_id || undefined,
+    folder: target.folder_id || undefined,
+  }
+}
+
 async function submit() {
   errors.value = {}
   formError.value = ''
@@ -65,13 +88,17 @@ async function submit() {
   fd.append('visibility', access.value.visibility)
   fd.append('allow_download', access.value.allow_download ? '1' : '0')
   fd.append('shares', JSON.stringify(access.value.shares))
+  fd.append('space', target.space)
+  if (target.department_id) fd.append('department_id', target.department_id)
+  if (target.folder_id) fd.append('folder_id', target.folder_id)
 
   busy.value = true
   progress.value = 0
   try {
     const res = await uploadDocument(fd, (p) => (progress.value = p))
     toast('Dokumen berhasil diunggah.')
-    router.push(`/documents/${res.data.id}`)
+    if (fromExplorer) router.push({ name: 'explorer', query: explorerQuery() })
+    else router.push(`/documents/${res.data.id}`)
   } catch (e) {
     errors.value = e.errors || {}
     if (errors.value.file) fileError.value = errors.value.file
@@ -91,6 +118,9 @@ async function submit() {
           Maksimal <strong>{{ rules.max_mb }} MB</strong> per file
           <span v-if="rules.source === 'department'">(batas khusus department Anda)</span>.
           Tipe yang diizinkan: {{ rules.allowed_extensions.join(', ') }}.
+        </p>
+        <p class="location-line">
+          Disimpan ke: <strong>{{ target.label || (target.space === 'personal' ? 'Folder Saya' : 'Folder department (utama)') }}</strong>
         </p>
       </div>
     </header>
@@ -133,7 +163,7 @@ async function submit() {
       <div v-if="busy" class="progress"><div :style="{ width: progress + '%' }"></div><span>{{ progress }}%</span></div>
 
       <div class="form-actions">
-        <router-link to="/documents" class="btn">Batal</router-link>
+        <router-link :to="fromExplorer ? { name: 'explorer', query: explorerQuery() } : '/explorer'" class="btn">Batal</router-link>
         <button class="btn primary" :disabled="busy">{{ busy ? 'Mengunggah…' : 'Upload' }}</button>
       </div>
     </form>
