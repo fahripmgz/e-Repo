@@ -519,6 +519,8 @@ def run(admin, created):
     else:
         avd = av.json['data']
         check('Pemindai terhubung', avd['reachable'], avd.get('error'))
+        check('Halaman upload diberi tahu antivirus aktif (tahap "Memindai virus…")',
+              c_a1.get('/api/upload-rules').json['data'].get('antivirus') is True)
         r = admin.post('/api/admin/antivirus/test')
         check('Uji pemindai: EICAR terdeteksi, teks biasa bersih', r.status == 200 and r.json['ok'], r.body[:200])
         check('Validasi jadwal scan ulang (0 hari ditolak)',

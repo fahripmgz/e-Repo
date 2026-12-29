@@ -418,7 +418,8 @@ final class DocumentController
     public function uploadRules(Request $request): void
     {
         $user = Auth::require();
-        Response::json(['data' => UploadRules::forUser($user)]);
+        // antivirus: dipakai tampilan untuk menampilkan tahap "Memindai virus…" setelah file terkirim.
+        Response::json(['data' => UploadRules::forUser($user) + ['antivirus' => Antivirus::active()]]);
     }
 
     // ------------------------------------------------------------------

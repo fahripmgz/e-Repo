@@ -187,7 +187,7 @@ dibuat otomatis di volume penyimpanan (`.app_key`). Jika kunci hilang, cukup isi
 
 ## Pengujian sebelum live
 
-Rangkaian uji otomatis (176 uji: fungsional + keamanan + antivirus) ada di `tests/api_test.py`, hanya butuh Python 3:
+Rangkaian uji otomatis (177 uji: fungsional + keamanan + antivirus) ada di `tests/api_test.py`, hanya butuh Python 3:
 
 ```bash
 BASE_URL=http://localhost:8765 ADMIN_USER=superadmin ADMIN_PASS='password-super-admin' \

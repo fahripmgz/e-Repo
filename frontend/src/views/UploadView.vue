@@ -1,4 +1,5 @@
 <script setup>
+import { uploadMessage } from '../scanStatus.js'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, uploadDocument } from '../api.js'
@@ -34,6 +35,8 @@ const access = ref({
 const errors = ref({})
 const formError = ref('')
 const progress = ref(0)
+// File sudah terkirim seluruhnya, server sedang memindai dengan antivirus.
+const scanning = computed(() => busy.value && progress.value >= 100 && !!rules.value?.antivirus)
 const busy = ref(false)
 
 const accept = computed(() => (rules.value?.allowed_extensions || []).map((e) => '.' + e).join(','))
@@ -100,7 +103,7 @@ async function submit() {
   progress.value = 0
   try {
     const res = await uploadDocument(fd, (p) => (progress.value = p))
-    toast('Dokumen berhasil diunggah.')
+    toast(uploadMessage(res.data.scan))
     if (fromExplorer) router.push({ name: 'explorer', query: explorerQuery() })
     else router.push(`/documents/${res.data.id}`)
   } catch (e) {
@@ -164,11 +167,14 @@ async function submit() {
 
       <AccessEditor v-model="access" :error="errors.shares || errors.visibility" />
 
-      <div v-if="busy" class="progress"><div :style="{ width: progress + '%' }"></div><span>{{ progress }}%</span></div>
+      <div v-if="busy" class="progress" :class="{ scanning: scanning }">
+        <div :style="{ width: progress + '%' }"></div>
+        <span>{{ scanning ? 'Memindai virus…' : progress + '%' }}</span>
+      </div>
 
       <div class="form-actions">
         <router-link :to="fromExplorer ? { name: 'explorer', query: explorerQuery() } : '/explorer'" class="btn">Batal</router-link>
-        <button class="btn primary" :disabled="busy">{{ busy ? 'Mengunggah…' : 'Upload' }}</button>
+        <button class="btn primary" :disabled="busy">{{ busy ? (scanning ? 'Memindai virus…' : 'Mengunggah…') : 'Upload' }}</button>
       </div>
     </form>
   </div>

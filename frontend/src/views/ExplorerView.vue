@@ -500,8 +500,11 @@ async function runUpload(list, target, isEntries) {
     if (tgt.folder_id) fd.append('folder_id', tgt.folder_id)
     row.status = 'mengunggah'
     try {
-      await uploadDocument(fd, (p) => (row.progress = p))
-      Object.assign(row, { status: 'selesai', progress: 100 })
+      const res = await uploadDocument(fd, (p) => {
+        row.progress = p
+        if (p >= 100 && rules.value.antivirus) row.status = 'memindai'
+      })
+      Object.assign(row, { status: 'selesai', progress: 100, scan: res.data.scan?.status })
     } catch (e) {
       Object.assign(row, { status: 'gagal', error: e.errors?.file || e.message })
     }
@@ -770,7 +773,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
         <li v-for="(u, i) in uploads" :key="i" :class="u.status">
           <span class="u-name" :title="u.name">{{ u.name }}</span>
           <span v-if="u.status === 'mengunggah'" class="u-progress"><i :style="{ width: u.progress + '%' }"></i></span>
+          <span v-else-if="u.status === 'memindai'" class="u-scan">Memindai virus…</span>
+          <span v-else-if="u.status === 'gagal' && /virus/i.test(u.error)" class="u-error" :title="u.error">✕ Virus terdeteksi</span>
           <span v-else-if="u.status === 'gagal'" class="u-error" :title="u.error">{{ u.error }}</span>
+          <span v-else-if="u.status === 'selesai' && u.scan === 'clean'" class="u-safe" title="Sudah discan antivirus, tidak ada virus">✓ Aman</span>
+          <span v-else-if="u.status === 'selesai' && u.scan === 'pending'" class="u-status" title="Scan antivirus menyusul">✓ scan menyusul</span>
           <span v-else class="u-status">{{ u.status === 'selesai' ? '✓' : '…' }}</span>
         </li>
       </ul>

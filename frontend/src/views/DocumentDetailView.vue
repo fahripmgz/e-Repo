@@ -1,4 +1,5 @@
 <script setup>
+import { SCAN_LABEL } from '../scanStatus.js'
 import Icon from '../components/Icon.vue'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -164,6 +165,14 @@ async function remove() {
           <dd>{{ formatDate(doc.created_at) }}</dd>
           <dt>Diubah</dt>
           <dd>{{ formatDate(doc.updated_at) }}</dd>
+          <dt>Antivirus</dt>
+          <dd>
+            <span class="scan-pill" :class="'scan-' + (doc.scan?.status || 'unscanned')">
+              <Icon name="shield" /> {{ SCAN_LABEL[doc.scan?.status || 'unscanned'] }}
+            </span>
+            <span v-if="doc.scan?.status === 'clean' && doc.scan.scanned_at" class="muted small"> discan {{ formatDate(doc.scan.scanned_at) }}</span>
+            <span v-else-if="doc.scan?.status === 'unscanned'" class="muted small"> diunggah sebelum antivirus aktif; akan discan otomatis</span>
+          </dd>
           <dt>SHA-256</dt>
           <dd><code class="hash">{{ doc.sha256 }}</code></dd>
           <template v-if="doc.description">
