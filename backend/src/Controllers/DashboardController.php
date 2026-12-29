@@ -18,6 +18,7 @@ use App\Services\DocumentAccess;
 final class DashboardController
 {
     private const ACTIVITY_DAYS = 30;
+    private const HISTORY_DAYS = 730;
     private const CACHE_SECONDS = 60;
 
     public function index(Request $request): void
@@ -26,7 +27,7 @@ final class DashboardController
         Session::release();
 
         // Ringkasan di-cache 60 detik per user: angka dashboard tidak perlu detik-per-detik.
-        $cacheFile = sys_get_temp_dir() . '/erepo-dash-' . $user['id'] . '-' . md5($user['role'] . $user['department_id']) . '.json';
+        $cacheFile = sys_get_temp_dir() . '/erepo-dash2-' . $user['id'] . '-' . md5($user['role'] . $user['department_id']) . '.json';
         if (is_file($cacheFile) && filemtime($cacheFile) > time() - self::CACHE_SECONDS) {
             header('X-Cache: HIT');
             Response::json(json_decode((string) file_get_contents($cacheFile), true));
@@ -59,6 +60,17 @@ final class DashboardController
             $day = date('Y-m-d', strtotime("-$i day"));
             $activity[] = ['date' => $day, 'count' => (int) ($byDay[$day] ?? 0)];
         }
+
+        // Rincian upload per hari & jenis file selama 2 tahun (untuk filter periode di tampilan
+        // dan perbandingan dengan periode sebelumnya). Format ringkas: [tanggal, ekstensi, jumlah, byte].
+        $uploads = array_map(static fn ($r) => [$r['day'], $r['extension'], (int) $r['c'], (int) $r['b']], Database::fetchAll(
+            "SELECT DATE(d.created_at) AS day, d.extension, COUNT(*) AS c, COALESCE(SUM(d.size_bytes), 0) AS b
+               FROM documents d
+              WHERE $visible AND d.created_at >= CURDATE() - INTERVAL " . (self::HISTORY_DAYS - 1) . " DAY
+              GROUP BY DATE(d.created_at), d.extension
+              ORDER BY day",
+            $params
+        ));
 
         $types = Database::fetchAll(
             "SELECT d.extension, COUNT(*) AS c, SUM(d.size_bytes) AS b
@@ -126,6 +138,8 @@ final class DashboardController
             ],
             'people' => $people === null ? null : ['total' => (int) $people['total'], 'active' => (int) $people['active']],
             'activity' => $activity,
+            'uploads' => $uploads,
+            'today' => date('Y-m-d'),
             'types' => array_map(static fn ($t) => [
                 'extension' => $t['extension'],
                 'count' => (int) $t['c'],

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { api } from '../api.js'
 import { session, hasRole } from '../store.js'
@@ -7,6 +7,9 @@ import { formatBytes, formatDate } from '../utils.js'
 import { toastError } from '../toast.js'
 import Icon from '../components/Icon.vue'
 import VisibilityBadge from '../components/VisibilityBadge.vue'
+import UploadChart from '../components/UploadChart.vue'
+import TypeShare from '../components/TypeShare.vue'
+import { PERIODS, METRICS, indexUploads, buildPeriod, families, delta } from '../dashboardData.js'
 
 const router = useRouter()
 const d = ref(null)
@@ -31,53 +34,39 @@ const today = new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'nu
 const firstName = computed(() => session.user.name.split(' ')[0])
 const nf = (n) => n.toLocaleString('id-ID')
 
-// ---------------- grafik aktivitas upload (30 hari)
-const W = 640
-const H = 200
-const PAD = { l: 28, r: 8, t: 12, b: 26 }
-const hover = ref(null)
-
-const chart = computed(() => {
-  const days = d.value?.activity || []
-  const max = Math.max(1, ...days.map((x) => x.count))
-  const niceMax = max <= 4 ? 4 : Math.ceil(max / 4) * 4
-  const innerW = W - PAD.l - PAD.r
-  const innerH = H - PAD.t - PAD.b
-  const step = innerW / Math.max(1, days.length)
-  const barW = Math.max(4, step - 4)
-  return {
-    niceMax,
-    ticks: [0, niceMax / 2, niceMax].map((v) => ({ v, y: PAD.t + innerH - (v / niceMax) * innerH })),
-    bars: days.map((x, i) => {
-      const h = (x.count / niceMax) * innerH
-      return {
-        ...x,
-        x: PAD.l + i * step + (step - barW) / 2,
-        hitX: PAD.l + i * step,
-        step,
-        y: PAD.t + innerH - h,
-        w: barW,
-        h,
-        label: (days.length - 1 - i) % 7 === 0,
-      }
-    }),
-    baseY: PAD.t + innerH,
+// ---------------- filter periode & metrik (berlaku untuk bagian "Aktivitas upload" di bawahnya)
+function stored(key, allowed, fallback) {
+  try {
+    const v = localStorage.getItem(key)
+    return allowed.includes(v) ? v : fallback
+  } catch {
+    return fallback
+  }
+}
+const period = ref(stored('dash-period', PERIODS.map((p) => p.id), '30d'))
+const metric = ref(stored('dash-metric', METRICS.map((m) => m.id), 'count'))
+const showTable = ref(false)
+watch([period, metric], () => {
+  try {
+    localStorage.setItem('dash-period', period.value)
+    localStorage.setItem('dash-metric', metric.value)
+  } catch {
+    /* penyimpanan browser tidak tersedia */
   }
 })
-const total30 = computed(() => (d.value?.activity || []).reduce((s, x) => s + x.count, 0))
 
-function barPath(b) {
-  if (b.h <= 0) return ''
-  const r = Math.min(4, b.h, b.w / 2)
-  const { x, y, w, h } = b
-  return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`
-}
-const shortDate = (iso) => new Date(iso + 'T00:00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })
-const longDate = (iso) => new Date(iso + 'T00:00:00').toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long' })
+const byDay = computed(() => indexUploads(d.value?.uploads))
+const periodInfo = computed(() => PERIODS.find((p) => p.id === period.value))
+const series = computed(() => (d.value ? buildPeriod(byDay.value, d.value.today, period.value) : null))
+const change = computed(() => series.value && delta(series.value.current[metric.value], series.value.previous[metric.value]))
+const typeItems = computed(() => (series.value ? families(series.value.current.ext, metric.value) : []))
+const todayCount = computed(() => byDay.value[d.value?.today]?.count || 0)
+const fmtMetric = (v) => (metric.value === 'bytes' ? formatBytes(v) : nf(v))
 
 // ---------------- jenis file & lemari arsip
-const typeMax = computed(() => Math.max(1, ...(d.value?.types || []).map((t) => t.count)))
 const deptMax = computed(() => Math.max(1, ...(d.value?.departments || []).map((x) => x.bytes)))
+const deptTotal = computed(() => (d.value?.departments || []).reduce((s, x) => s + x.bytes, 0))
+const sharePct = (b) => (deptTotal.value ? Math.round((b / deptTotal.value) * 100) : 0)
 
 function openDept(dep) {
   if (isSuper) router.push({ name: 'explorer', query: { space: 'department', dept: dep.id } })
@@ -102,95 +91,84 @@ function openDept(dep) {
     <div v-if="!d" class="panel skeleton">Memuat ringkasan…</div>
 
     <template v-else>
-      <!-- Angka utama -->
-      <section class="figures panel" aria-label="Ringkasan">
-        <div class="figure">
+      <!-- Angka utama: kondisi saat ini -->
+      <section class="kpis" aria-label="Ringkasan saat ini">
+        <div class="kpi">
+          <span class="kpi-icon"><Icon name="file" /></span>
           <span class="fig-label">{{ d.scope === 'company' ? 'Dokumen di seluruh perusahaan' : 'Dokumen yang bisa Anda buka' }}</span>
           <strong class="fig-value">{{ nf(d.totals.documents) }}</strong>
         </div>
-        <div class="figure">
+        <div class="kpi">
+          <span class="kpi-icon"><Icon name="building" /></span>
           <span class="fig-label">Ukuran tersimpan</span>
           <strong class="fig-value">{{ formatBytes(d.totals.bytes) }}</strong>
         </div>
-        <div class="figure">
-          <span class="fig-label">Diunggah 30 hari terakhir</span>
-          <strong class="fig-value">{{ nf(d.totals.recent) }}</strong>
-        </div>
-        <div class="figure">
+        <div class="kpi">
           <template v-if="d.people">
+            <span class="kpi-icon"><Icon name="users" /></span>
             <span class="fig-label">{{ isSuper ? 'User aktif' : 'User aktif di department' }}</span>
             <strong class="fig-value">{{ nf(d.people.active) }}<small> dari {{ nf(d.people.total) }}</small></strong>
           </template>
           <template v-else>
+            <span class="kpi-icon"><Icon name="user" /></span>
             <span class="fig-label">Dokumen milik Anda</span>
             <strong class="fig-value">{{ nf(d.totals.mine) }}</strong>
           </template>
         </div>
+        <div class="kpi">
+          <span class="kpi-icon"><Icon name="upload" /></span>
+          <span class="fig-label">Diunggah hari ini</span>
+          <strong class="fig-value">{{ nf(todayCount) }}</strong>
+        </div>
       </section>
+
+      <!-- Filter: satu baris, berlaku untuk Aktivitas upload & Jenis file -->
+      <div class="dash-filters" role="group" aria-label="Filter aktivitas upload">
+        <div class="seg" role="radiogroup" aria-label="Periode">
+          <button v-for="p in PERIODS" :key="p.id" role="radio" :aria-checked="period === p.id" :class="{ on: period === p.id }" @click="period = p.id">{{ p.label }}</button>
+        </div>
+        <div class="seg" role="radiogroup" aria-label="Ukuran yang ditampilkan">
+          <button v-for="m in METRICS" :key="m.id" role="radio" :aria-checked="metric === m.id" :class="{ on: metric === m.id }" @click="metric = m.id">{{ m.label }}</button>
+        </div>
+      </div>
 
       <div class="dash-grid">
         <!-- Aktivitas -->
         <section class="panel chart-panel">
-          <header class="panel-head">
-            <h2>Aktivitas upload</h2>
-            <span class="muted">{{ nf(total30) }} dokumen dalam 30 hari</span>
-          </header>
-          <div class="chart-wrap" @mouseleave="hover = null">
-            <svg :viewBox="`0 0 ${W} ${H}`" class="bar-chart" role="img" :aria-label="`Jumlah upload per hari, total ${total30} dalam 30 hari`">
-              <g class="grid">
-                <template v-for="t in chart.ticks" :key="t.v">
-                  <line :x1="PAD.l" :x2="W - PAD.r" :y1="t.y" :y2="t.y" />
-                  <text :x="PAD.l - 8" :y="t.y + 4" text-anchor="end">{{ t.v }}</text>
-                </template>
-              </g>
-              <g>
-                <path v-for="b in chart.bars" :key="b.date" :d="barPath(b)" class="bar" :class="{ dim: hover && hover.date !== b.date }" />
-              </g>
-              <g class="xlabels">
-                <text v-for="b in chart.bars.filter((x) => x.label)" :key="'l' + b.date" :x="b.x + b.w / 2" :y="H - 6" text-anchor="middle">
-                  {{ shortDate(b.date) }}
-                </text>
-              </g>
-              <rect
-                v-for="b in chart.bars"
-                :key="'h' + b.date"
-                :x="b.hitX"
-                :y="PAD.t"
-                :width="b.step"
-                :height="chart.baseY - PAD.t"
-                fill="transparent"
-                @mouseenter="hover = b"
-              />
-            </svg>
-            <div
-              v-if="hover"
-              class="chart-tip"
-              :style="{ left: ((hover.x + hover.w / 2) / W) * 100 + '%', top: (Math.min(hover.y, chart.baseY - 10) / H) * 100 + '%' }"
-            >
-              <strong>{{ hover.count }} dokumen</strong>
-              <span>{{ longDate(hover.date) }}</span>
+          <header class="activity-head">
+            <div>
+              <h2>Aktivitas upload</h2>
+              <p class="activity-sum">
+                <strong>{{ fmtMetric(series.current[metric]) }}</strong>
+                <span class="muted">{{ metric === 'bytes' ? 'diunggah' : 'dokumen' }} dalam {{ periodInfo.label }} terakhir</span>
+              </p>
+              <p class="delta" :class="'delta-' + change.kind">
+                <span aria-hidden="true">{{ change.kind === 'up' ? '▲' : change.kind === 'down' ? '▼' : change.kind === 'new' ? '●' : '=' }}</span>
+                <template v-if="change.kind === 'new'">Belum ada upload pada {{ periodInfo.prevLabel }}</template>
+                <template v-else-if="change.kind === 'flat'">Sama dengan {{ periodInfo.prevLabel }}</template>
+                <template v-else>{{ change.text }} dibanding {{ periodInfo.prevLabel }} ({{ fmtMetric(series.previous[metric]) }})</template>
+              </p>
             </div>
-          </div>
+            <button class="btn sm" :aria-pressed="showTable" @click="showTable = !showTable">{{ showTable ? 'Grafik' : 'Tabel' }}</button>
+          </header>
+          <UploadChart :buckets="series.buckets" :metric="metric" :unit="periodInfo.unit" :show-table="showTable" />
         </section>
 
         <!-- Jenis file -->
         <section class="panel">
-          <header class="panel-head"><h2>Jenis file</h2></header>
-          <p v-if="!d.types.length" class="muted pad">Belum ada dokumen.</p>
-          <ul class="hbars">
-            <li v-for="t in d.types" :key="t.extension" :title="`${t.count} file, ${formatBytes(t.bytes)}`">
-              <span class="ext">{{ t.extension }}</span>
-              <span class="hbar-track"><i :style="{ width: (t.count / typeMax) * 100 + '%' }"></i></span>
-              <span class="num">{{ nf(t.count) }}</span>
-            </li>
-          </ul>
+          <header class="panel-head">
+            <h2>Jenis file</h2>
+            <span class="muted">{{ periodInfo.label }} terakhir</span>
+          </header>
+          <p v-if="!typeItems.length" class="muted pad">Belum ada upload dalam {{ periodInfo.label }} terakhir.</p>
+          <TypeShare v-else :items="typeItems" :metric="metric" />
         </section>
 
         <!-- Lemari arsip -->
         <section class="panel cabinet-panel">
           <header class="panel-head">
             <h2>Lemari arsip</h2>
-            <span class="muted">{{ isSuper ? 'Isi tiap department' : 'Dokumen yang bisa Anda buka, per department' }}</span>
+            <span class="muted">{{ isSuper ? 'Isi tiap department saat ini' : 'Dokumen yang bisa Anda buka, per department' }}</span>
           </header>
           <p v-if="!d.departments.length" class="muted pad">Belum ada dokumen.</p>
           <ul class="cabinet">
@@ -204,7 +182,7 @@ function openDept(dep) {
                   </span>
                   <span class="drawer-fill"><i :style="{ width: Math.max(dep.bytes ? 2 : 0, (dep.bytes / deptMax) * 100) + '%' }"></i></span>
                 </span>
-                <span class="drawer-size">{{ formatBytes(dep.bytes) }}</span>
+                <span class="drawer-size">{{ formatBytes(dep.bytes) }}<small>{{ sharePct(dep.bytes) }}% dari total</small></span>
               </button>
             </li>
           </ul>
@@ -228,8 +206,10 @@ function openDept(dep) {
                   <strong>{{ doc.title }}</strong>
                   <small class="muted">{{ doc.owner.name }}, {{ formatDate(doc.created_at) }}</small>
                 </span>
-                <VisibilityBadge :value="doc.visibility" />
+                <span class="recent-badges">
+                  <VisibilityBadge :value="doc.visibility" />
                   <span v-if="doc.scan?.status === 'infected'" class="badge quarantine">Karantina</span>
+                </span>
               </router-link>
             </li>
           </ul>
