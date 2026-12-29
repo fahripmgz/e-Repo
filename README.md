@@ -122,7 +122,7 @@ Langkah awal yang disarankan setelah login:
 
 `docker compose up -d --build` ikut menyalakan dua container:
 
-- **clamav**: ClamAV resmi (`clamav/clamav:1.5`). Database virus diperbarui otomatis setiap hari oleh freshclam. Tidak dibuka ke luar server.
+- **clamav**: ClamAV resmi (`clamav/clamav-debian:1.5`, multi-arsitektur: Intel/AMD dan Apple Silicon/ARM). Database virus diperbarui otomatis setiap hari oleh freshclam. Tidak dibuka ke luar server.
 - **scheduler**: menjalankan `bin/av-scan.php --loop` tiap jam untuk scan ulang: dokumen lama yang belum pernah discan, dan dokumen bersih yang scan terakhirnya lebih lama dari jadwal (bawaan 7 hari). Dokumen yang ternyata terinfeksi langsung **dikarantina**: tidak bisa dibuka, diunduh, disalin, atau dikirim email oleh siapa pun, sampai Super Admin menghapusnya atau melepas karantina.
 
 Catatan penting:
