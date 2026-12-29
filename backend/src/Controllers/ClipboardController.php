@@ -159,16 +159,17 @@ final class ClipboardController
                 : (int) $doc['department_id'] === $target['department_id']);
 
         $title = $sameFolder ? mb_substr($doc['title'], 0, 189) . ' (salinan)' : $doc['title'];
+        DocumentController::assertNotQuarantined($doc);
         $stored = FileStorage::copy((string) $doc['stored_path']);
 
         try {
             Database::insert(
                 'INSERT INTO documents
                     (title, description, owner_id, department_id, space, folder_id, visibility, allow_download,
-                     original_name, stored_path, extension, mime_type, size_bytes, sha256)
+                     original_name, stored_path, extension, mime_type, size_bytes, sha256, scan_status, scanned_at)
                  VALUES
                     (:title, :description, :owner, :dept, :space, :folder, :visibility, 1,
-                     :original, :stored, :ext, :mime, :size, :sha)',
+                     :original, :stored, :ext, :mime, :size, :sha, :scan, :scanned)',
                 [
                     'title' => $title,
                     'description' => $doc['description'],
@@ -184,6 +185,8 @@ final class ClipboardController
                     'mime' => $doc['mime_type'],
                     'size' => (int) $doc['size_bytes'],
                     'sha' => $doc['sha256'],
+                    'scan' => $doc['scan_status'],
+                    'scanned' => $doc['scanned_at'],
                 ]
             );
         } catch (Throwable $e) {

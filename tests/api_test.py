@@ -510,6 +510,78 @@ def run(admin, created):
     check('Orang lain tidak bisa membatalkan (404)', c_a2.post(f'/api/requests/{rid_c}/cancel').status == 404)
     check('Peminta membatalkan permintaan', c_b1.post(f'/api/requests/{rid_c}/cancel').json['data']['status'] == 'cancelled')
 
+    # ------------------------------------------------------------ antivirus
+    group('Antivirus')
+    av = admin.get('/api/admin/antivirus')
+    check('Status antivirus hanya untuk super admin', c_a1.get('/api/admin/antivirus').status == 403)
+    if av.status != 200 or not av.json['data']['installed']:
+        skip('Uji antivirus', 'ClamAV tidak terpasang di server ini (CLAMAV_HOST kosong)')
+    else:
+        avd = av.json['data']
+        check('Pemindai terhubung', avd['reachable'], avd.get('error'))
+        r = admin.post('/api/admin/antivirus/test')
+        check('Uji pemindai: EICAR terdeteksi, teks biasa bersih', r.status == 200 and r.json['ok'], r.body[:200])
+        check('Validasi jadwal scan ulang (0 hari ditolak)',
+              admin.put('/api/admin/antivirus', {'enabled': True, 'on_error': 'reject', 'rescan_days': 0}).status == 422)
+        # File uji EICAR disusun saat runtime supaya file tes ini sendiri tidak dianggap virus.
+        eicar = ('X5O!P%@AP[4\\PZX54(P^)7CC)7}$' + 'EICAR-STANDARD-ANTIVIRUS-' + 'TEST-FILE!$H+H*').encode()
+        r = c_a1.upload(f'eicar-{RID}.txt', eicar, {'visibility': 'private'})
+        check('Upload berisi virus ditolak (422)', r.status == 422 and b'virus' in r.body.lower(), r.body[:200])
+        if r.status == 201:
+            created['docs'].append(r.json['data']['id'])
+        import io, zipfile
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, 'w') as z:
+            # Dokumen Word (.docx) adalah arsip ZIP: virus bisa disisipkan di dalamnya.
+            z.writestr('[Content_Types].xml', '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>')
+            z.writestr('word/document.xml', '<w:document/>')
+            z.writestr('word/embeddings/lampiran.bin', eicar)
+        r = c_a1.upload(f'laporan-{RID}.docx', buf.getvalue(), {'visibility': 'private'})
+        check('Virus yang disisipkan di dalam dokumen Word (.docx) ikut terdeteksi', r.status == 422 and b'virus' in r.body.lower(), r.body[:200])
+        avd = admin.get('/api/admin/antivirus').json['data']
+        check('Upload yang diblokir tercatat di riwayat',
+              any(e['kind'] == 'upload_blocked' and RID in e['file_name'] for e in avd['events']))
+        check('Super admin diberi notifikasi virus',
+              any(n['type'] == 'virus' for n in admin.get('/api/notifications').json['data']))
+        r = c_a1.upload(f'bersih-{RID}.pdf', PDF, {'visibility': 'private'})
+        check('File bersih lolos dan berstatus "clean"', r.status == 201 and r.json['data']['scan']['status'] == 'clean', r.body[:200])
+        if r.status == 201:
+            created['docs'].append(r.json['data']['id'])
+
+        scan_cmd = os.environ.get('AV_SCAN_CMD')
+        if not scan_cmd:
+            skip('Karantina lewat scan ulang', 'set AV_SCAN_CMD untuk menjalankan bin/av-scan.php dari tes')
+        else:
+            import subprocess
+            # Simulasi: dokumen terinfeksi yang sudah tersimpan sebelum antivirus aktif.
+            admin.put('/api/admin/antivirus', {'enabled': False, 'on_error': 'reject', 'rescan_days': 7})
+            r = c_a1.upload(f'lama-{RID}.txt', eicar, {'visibility': 'department'})
+            admin.put('/api/admin/antivirus', {'enabled': True, 'on_error': 'reject', 'rescan_days': 7})
+            qid = r.json['data']['id'] if r.status == 201 else 0
+            created['docs'].append(qid)
+            check('Saat antivirus dimatikan, upload berstatus "unscanned"', r.status == 201 and r.json['data']['scan']['status'] == 'unscanned', r.body[:200])
+            out = subprocess.run(scan_cmd, shell=True, capture_output=True, text=True, timeout=300)
+            check('Scan ulang terjadwal berjalan', out.returncode == 0 and 'terdeteksi' in out.stdout, (out.stdout + out.stderr)[-300:])
+            d = c_a2.get(f'/api/documents/{qid}').json['data']
+            check('Dokumen terinfeksi dikarantina', d['scan']['status'] == 'infected' and not d['permissions']['download'], d.get('scan'))
+            check('Dokumen karantina tidak bisa diunduh (423)', c_a1.get(f'/api/documents/{qid}/download').status == 423)
+            check('Dokumen karantina tidak bisa dipreview (423)', c_a1.get(f'/api/documents/{qid}/preview').status == 423)
+            check('Super admin pun tidak bisa mengunduh (423)', admin.get(f'/api/documents/{qid}/download').status == 423)
+            r = c_a1.post('/api/clipboard/paste', {'mode': 'copy', 'items': [{'type': 'document', 'id': qid}], 'target': {'space': 'personal'}})
+            check('Dokumen karantina tidak bisa disalin', r.status == 200 and r.json['done'] == 0, r.body[:200])
+            check('Pemilik diberi notifikasi karantina',
+                  any(n['type'] == 'virus' for n in c_a1.get('/api/notifications').json['data']))
+            avd = admin.get('/api/admin/antivirus').json['data']
+            check('Muncul di daftar karantina admin', any(q['id'] == qid for q in avd['quarantined']))
+            check('Lepas karantina wajib menulis alasan (422)',
+                  admin.post(f'/api/admin/antivirus/documents/{qid}/release', {'note': ''}).status == 422)
+            check('User biasa tidak bisa melepas karantina (403)',
+                  c_a1.post(f'/api/admin/antivirus/documents/{qid}/release', {'note': 'x'}).status == 403)
+            r = admin.post(f'/api/admin/antivirus/documents/{qid}/release', {'note': 'Uji otomatis'})
+            check('Super admin melepas karantina', r.status == 200 and c_a1.get(f'/api/documents/{qid}/download').status == 200, r.body[:200])
+            r = admin.post('/api/admin/antivirus/rescan')
+            check('Jadwalkan scan ulang semua', r.status == 200 and r.json['queued'] >= 1, r.body[:200])
+
     # ------------------------------------------------------------ branding
     group('Branding')
     svg = b'<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'

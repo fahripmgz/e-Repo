@@ -32,6 +32,7 @@ dengan pengaturan siapa yang boleh melihat dan mengunduh setiap dokumen.
 | Folder Dokumen | Pohon folder per department + **Folder Saya** (pribadi), breadcrumb, maks. 10 tingkat |
 | Copy / Cut / Paste | Dokumen dan folder (folder disalin beserta isinya), lewat tombol, klik kanan, atau Ctrl/⌘ + C / X / V |
 | Drag & drop | Seret dokumen/folder ke folder lain untuk memindah (tahan Ctrl / ⌥ Option untuk menyalin); seret file **atau folder** dari Finder/Explorer untuk upload |
+| Antivirus | Setiap upload discan ClamAV sebelum disimpan; file bervirus ditolak dan Super Admin diberi tahu. Scan ulang terjadwal (bawaan 7 hari) mengarantina dokumen lama yang ternyata terinfeksi. Lihat bagian *Antivirus* |
 | Pengaturan | Super admin mengatur batas ukuran upload global & tipe file yang diizinkan |
 
 ### Aturan hak akses
@@ -117,6 +118,26 @@ Langkah awal yang disarankan setelah login:
 2. *User* → buat akun admin department dan user.
 3. *Pengaturan* → atur batas upload global & tipe file yang diizinkan.
 
+### Antivirus (ClamAV)
+
+`docker compose up -d --build` ikut menyalakan dua container:
+
+- **clamav**: ClamAV resmi (`clamav/clamav:1.5`). Database virus diperbarui otomatis setiap hari oleh freshclam. Tidak dibuka ke luar server.
+- **scheduler**: menjalankan `bin/av-scan.php --loop` tiap jam untuk scan ulang: dokumen lama yang belum pernah discan, dan dokumen bersih yang scan terakhirnya lebih lama dari jadwal (bawaan 7 hari). Dokumen yang ternyata terinfeksi langsung **dikarantina**: tidak bisa dibuka, diunduh, disalin, atau dikirim email oleh siapa pun, sampai Super Admin menghapusnya atau melepas karantina.
+
+Catatan penting:
+
+- **Start pertama** mengunduh database virus (~300 MB), butuh beberapa menit. Selama itu upload ditunda dengan pesan jelas (bisa diubah ke *Terima, scan nanti* di Pengaturan > Antivirus).
+- **RAM:** ClamAV memakai ~1,2 GB untuk database virus. Konfigurasi `ConcurrentDatabaseReload no` mencegah lonjakan 2× saat update harian (scan tertahan sebentar). Untuk server 4 GB, tambahkan swap 2 GB; 8 GB lebih lega.
+- **Cek berfungsi:** Pengaturan > Antivirus > **Uji pemindai** (memakai file uji EICAR yang aman).
+- **Tanpa antivirus** (tidak disarankan): isi `CLAMAV_HOST=` (kosong) di `.env`, lalu `docker compose up -d --build`.
+
+```bash
+docker compose logs -f clamav       # status ClamAV & update database
+docker compose logs -f scheduler    # hasil scan ulang terjadwal
+docker compose exec php php bin/av-scan.php   # scan ulang sekarang (satu putaran)
+```
+
 ### Perintah sehari-hari
 
 ```bash
@@ -166,11 +187,16 @@ dibuat otomatis di volume penyimpanan (`.app_key`). Jika kunci hilang, cukup isi
 
 ## Pengujian sebelum live
 
-Rangkaian uji otomatis (154 uji: fungsional + keamanan) ada di `tests/api_test.py`, hanya butuh Python 3:
+Rangkaian uji otomatis (176 uji: fungsional + keamanan + antivirus) ada di `tests/api_test.py`, hanya butuh Python 3:
 
 ```bash
-BASE_URL=http://localhost:8765 ADMIN_USER=superadmin ADMIN_PASS='password-super-admin' python3 tests/api_test.py
+BASE_URL=http://localhost:8765 ADMIN_USER=superadmin ADMIN_PASS='password-super-admin' \
+AV_SCAN_CMD='docker compose exec -T php php bin/av-scan.php' \
+python3 tests/api_test.py
 ```
+
+`AV_SCAN_CMD` (opsional) dipakai untuk menguji karantina lewat scan ulang. Uji antivirus memakai file uji EICAR
+yang disusun saat tes berjalan, jadi tidak ada file virus di repo.
 
 Skrip membuat department & user uji, menguji semua modul, lalu menghapus datanya kembali.
 Jalankan maksimal 2x per 15 menit dari IP yang sama (ada uji brute force yang memicu penguncian login).
@@ -255,7 +281,8 @@ docker/
   - tipe isi diperiksa dengan `finfo` (magic bytes), bukan dari ekstensi/browser;
   - ekstensi berbahaya tidak pernah bisa diizinkan (hanya daftar yang didukung sistem);
   - ukuran dicek di nginx, PHP, dan aplikasi;
-  - hash SHA-256 disimpan untuk cek integritas.
+  - hash SHA-256 disimpan untuk cek integritas;
+  - discan antivirus ClamAV sebelum disimpan (termasuk isi arsip ZIP dan dokumen Office); dokumen yang terdeteksi kemudian lewat scan ulang dikarantina.
 - **Download:** lewat PHP (cek izin) lalu dikirim nginx via `X-Accel-Redirect`; lokasi file `internal` tidak bisa dibuka langsung.
 - **Header:** CSP, X-Content-Type-Options, X-Frame-Options, Referrer-Policy.
 - **Database tidak dibuka** ke jaringan luar (hanya bisa diakses container PHP).

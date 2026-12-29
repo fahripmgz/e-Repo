@@ -28,11 +28,13 @@ final class Notifier
         string $emailHeading,
         string $emailButton
     ): void {
-        $userIds = array_values(array_unique(array_filter(array_map('intval', $userIds), static fn ($id) => $id !== $actor['id'])));
+        $actorId = (int) ($actor['id'] ?? 0) > 0 ? (int) $actor['id'] : null;
+        $userIds = array_values(array_unique(array_filter(array_map('intval', $userIds), static fn ($id) => $id !== $actorId)));
         if ($userIds === []) {
             return;
         }
-        Notifications::create($userIds, $type, $title, $body, $link, $documentId, $actor['id']);
+        Notifications::create($userIds, $type, $title, $body, $link, $documentId, $actorId);
+        $logKind = $type === 'virus' ? 'virus' : 'request';
 
         if (!Mailer::enabled()) {
             return;
@@ -45,7 +47,7 @@ final class Notifier
         if ($recipients === []) {
             return;
         }
-        Mailer::defer(static function () use ($recipients, $actor, $title, $body, $link, $documentId, $emailHeading, $emailButton) {
+        Mailer::defer(static function () use ($recipients, $actorId, $logKind, $title, $body, $link, $documentId, $emailHeading, $emailButton) {
             $url = Mailer::appUrl() . ($link ?? '/inbox');
             foreach ($recipients as $r) {
                 $html = Mailer::layout(
@@ -58,7 +60,7 @@ final class Notifier
                     $url
                 );
                 $text = "Halo {$r['name']},\n\n$title\n\n" . ($body ? "$body\n\n" : '') . "Buka: $url\n";
-                Mailer::sendLogged('request', $actor['id'], $documentId, [$r['email']], $title, $html, $text);
+                Mailer::sendLogged($logKind, $actorId, $documentId, [$r['email']], $title, $html, $text);
             }
         });
     }

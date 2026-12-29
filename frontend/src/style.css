@@ -588,3 +588,24 @@ legend { font-weight: 700; padding: 0 6px; }
   .request-list > li { flex-direction: column; }
   .grid-2 { grid-template-columns: 1fr; }
 }
+
+/* ---------- Antivirus ---------- */
+.badge.warn { background: var(--manila-soft); color: var(--manila-ink); }
+.alert:not(.error):not(.ok) { background: var(--paper); color: var(--ink-2); }
+.alert.ok { background: var(--ok-soft); color: var(--ok); }
+.av-card { margin-top: 20px; }
+.av-card .alert { margin: 0 0 14px; }
+.av-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 120px)) 1fr; gap: 12px; margin-bottom: 18px; }
+.av-stats > div { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; background: var(--paper); border-radius: var(--radius); }
+.av-num { font-size: 24px; font-weight: 800; line-height: 1.1; }
+.av-num.danger { color: var(--danger); }
+.av-ver span { font-weight: 700; overflow-wrap: anywhere; }
+.av-days .inline-input { display: inline-flex; align-items: center; gap: 8px; }
+.av-days .inline-input input { width: 90px; }
+.av-sub { margin: 22px 0 4px; font-size: 15px; }
+.av-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.av-list li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.quarantine-banner { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; margin-bottom: 16px; border-radius: var(--radius); background: var(--danger-soft); color: var(--danger); border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent); }
+.quarantine-banner strong { display: block; margin-bottom: 2px; }
+.badge.quarantine { background: var(--danger-soft); color: var(--danger); }
+@media (max-width: 860px) { .av-stats { grid-template-columns: repeat(3, 1fr); } .av-ver { grid-column: 1 / -1; } }

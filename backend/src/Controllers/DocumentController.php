@@ -9,6 +9,7 @@ use App\Core\HttpException;
 use App\Core\Request;
 use App\Core\Response;
 use App\Core\Session;
+use App\Services\Antivirus;
 use App\Services\Auth;
 use App\Services\DocumentAccess;
 use App\Services\FileStorage;
@@ -163,17 +164,18 @@ final class DocumentController
         $meta = $this->validateMetadata($request, $defaultTitle, true);
 
         $sha256 = hash_file('sha256', $file['tmp_name']);
+        $scan = $this->scanUpload($user, $file['tmp_name'], $originalName);
         $storedPath = FileStorage::store($file['tmp_name']);
 
         try {
-            $id = Database::transaction(function () use ($user, $target, $meta, $originalName, $storedPath, $ext, $mime, $file, $sha256) {
+            $id = Database::transaction(function () use ($user, $target, $meta, $originalName, $storedPath, $ext, $mime, $file, $sha256, $scan) {
                 $id = Database::insert(
                     'INSERT INTO documents
                         (title, description, owner_id, department_id, space, folder_id, visibility, allow_download,
-                         original_name, stored_path, extension, mime_type, size_bytes, sha256)
+                         original_name, stored_path, extension, mime_type, size_bytes, sha256, scan_status, scanned_at)
                      VALUES
                         (:title, :description, :owner, :dept, :space, :folder, :visibility, :allow_download,
-                         :original, :stored, :ext, :mime, :size, :sha)',
+                         :original, :stored, :ext, :mime, :size, :sha, :scan, :scanned)',
                     [
                         'title' => $meta['title'],
                         'description' => $meta['description'],
@@ -189,6 +191,8 @@ final class DocumentController
                         'mime' => $mime,
                         'size' => (int) $file['size'],
                         'sha' => $sha256,
+                        'scan' => $scan,
+                        'scanned' => $scan === 'clean' ? date('Y-m-d H:i:s') : null,
                     ]
                 );
                 $this->replaceShares($id, $meta['visibility'] === 'shared' ? $meta['shares'] : []);
@@ -278,6 +282,7 @@ final class DocumentController
         if (!$perm['download']) {
             throw HttpException::forbidden('Anda hanya memiliki izin melihat, tidak untuk mengunduh dokumen ini.');
         }
+        self::assertNotQuarantined($doc);
         FileStorage::send((string) $doc['stored_path'], 'application/octet-stream', (string) $doc['original_name'], false);
     }
 
@@ -291,6 +296,7 @@ final class DocumentController
         if ($type === null) {
             throw new HttpException(415, 'Tipe file ini tidak bisa ditampilkan di browser.');
         }
+        self::assertNotQuarantined($doc);
         FileStorage::send((string) $doc['stored_path'], $type, (string) $doc['original_name'], true);
     }
 
@@ -323,6 +329,7 @@ final class DocumentController
         if (!$perm['download']) {
             throw HttpException::forbidden('Dokumen ini hanya boleh dilihat, tidak dapat dikirim lewat email.');
         }
+        self::assertNotQuarantined($doc);
         if (!Mailer::enabled()) {
             throw new HttpException(503, 'Fitur email belum diaktifkan di server. Hubungi administrator.');
         }
@@ -610,6 +617,48 @@ final class DocumentController
         return trim(preg_replace('/\s+/u', ' ', preg_replace('/[[:cntrl:]]/u', ' ', $title) ?? '') ?? '');
     }
 
+    /** Dokumen yang terdeteksi virus tidak boleh keluar dari server dalam bentuk apa pun. */
+    public static function assertNotQuarantined(array $doc): void
+    {
+        if (($doc['scan_status'] ?? '') === 'infected') {
+            throw new HttpException(423, 'Dokumen ini dikarantina karena terdeteksi virus ('
+                . ($doc['scan_signature'] ?: 'tidak diketahui') . '). Tidak bisa dibuka, diunduh, disalin, atau dikirim. Hubungi Super Admin.');
+        }
+    }
+
+    /**
+     * Scan file upload sebelum disimpan.
+     * Return status scan untuk kolom documents.scan_status.
+     */
+    private function scanUpload(array $user, string $tmpPath, string $fileName): string
+    {
+        if (!Antivirus::active()) {
+            return 'unscanned';
+        }
+        $scan = Antivirus::scanFile($tmpPath);
+        if ($scan['result'] === Antivirus::INFECTED) {
+            @unlink($tmpPath);
+            Antivirus::log('upload_blocked', $user['id'], null, $fileName, $scan['signature']);
+            Antivirus::alertAdmins(
+                'Upload diblokir: virus terdeteksi di "' . mb_substr($fileName, 0, 120) . '"',
+                "Pengunggah: {$user['name']} ({$user['department_name']})\nTerdeteksi: {$scan['signature']}\nFile sudah dibuang dan tidak tersimpan di server.",
+                null,
+                $user['id']
+            );
+            throw HttpException::validation([
+                'file' => "File ditolak karena terdeteksi virus atau malware ({$scan['signature']}). File tidak disimpan. Hapus file ini dari komputer Anda dan hubungi tim IT.",
+            ]);
+        }
+        if ($scan['result'] === Antivirus::ERROR) {
+            error_log('[antivirus] ' . $scan['error']);
+            if (Antivirus::rejectWhenDown()) {
+                throw new HttpException(503, 'Pemindai antivirus sedang tidak tersedia, jadi upload ditunda demi keamanan. Coba lagi beberapa menit lagi.');
+            }
+            return 'pending';
+        }
+        return 'clean';
+    }
+
     public static function present(array $doc, array $perm): array
     {
         return [
@@ -626,10 +675,16 @@ final class DocumentController
             'department' => ['id' => (int) $doc['department_id'], 'name' => $doc['department_name']],
             'space' => $doc['space'],
             'folder' => $doc['folder_id'] === null ? null : ['id' => (int) $doc['folder_id'], 'name' => $doc['folder_name']],
-            'previewable' => FileTypes::previewType((string) $doc['extension']) !== null,
+            'previewable' => FileTypes::previewType((string) $doc['extension']) !== null && ($doc['scan_status'] ?? '') !== 'infected',
+            'scan' => [
+                'status' => $doc['scan_status'] ?? 'unscanned',
+                'signature' => ($doc['scan_status'] ?? '') === 'infected' ? $doc['scan_signature'] : null,
+                'scanned_at' => $doc['scanned_at'] ?? null,
+            ],
             'created_at' => $doc['created_at'],
             'updated_at' => $doc['updated_at'],
-            'permissions' => $perm,
+            // Dokumen karantina: tombol unduh, kirim email, dan salin ikut tersembunyi di semua tampilan.
+            'permissions' => ($doc['scan_status'] ?? '') === 'infected' ? ['download' => false] + $perm : $perm,
         ];
     }
 }

@@ -1,4 +1,5 @@
 <script setup>
+import Icon from '../components/Icon.vue'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api.js'
@@ -128,10 +129,19 @@ async function remove() {
           <a v-if="doc.previewable" :href="`/api/documents/${doc.id}/preview`" target="_blank" rel="noopener" class="btn">Lihat</a>
           <button v-if="doc.permissions.download" class="btn" @click="emailing = true">Kirim email</button>
           <a v-if="doc.permissions.download" :href="`/api/documents/${doc.id}/download`" class="btn primary">Unduh</a>
+          <template v-else-if="doc.scan?.status === 'infected'"></template>
           <button v-else-if="doc.pending_access_request" class="btn" disabled>Izin unduh sudah diminta</button>
           <button v-else class="btn primary" :disabled="requesting" @click="requestDownload">Minta izin unduh</button>
         </div>
       </header>
+
+      <div v-if="doc.scan?.status === 'infected'" class="quarantine-banner" role="alert">
+        <Icon name="shield" />
+        <div>
+          <strong>Dokumen dikarantina karena terdeteksi virus</strong>
+          Terdeteksi: {{ doc.scan.signature }}. Dokumen tidak bisa dibuka, diunduh, disalin, atau dikirim. Hubungi Super Admin.
+        </div>
+      </div>
 
       <div class="card">
         <dl class="meta-grid">

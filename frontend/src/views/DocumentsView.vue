@@ -125,6 +125,7 @@ onMounted(load)
             </td>
             <td>
               <VisibilityBadge :value="d.visibility" />
+                  <span v-if="d.scan?.status === 'infected'" class="badge quarantine">Karantina</span>
               <small v-if="!d.permissions.download" class="muted block">Hanya lihat</small>
             </td>
             <td class="num">{{ formatBytes(d.size_bytes) }}</td>

@@ -229,6 +229,7 @@ function openDept(dep) {
                   <small class="muted">{{ doc.owner.name }}, {{ formatDate(doc.created_at) }}</small>
                 </span>
                 <VisibilityBadge :value="doc.visibility" />
+                  <span v-if="doc.scan?.status === 'infected'" class="badge quarantine">Karantina</span>
               </router-link>
             </li>
           </ul>

@@ -725,6 +725,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
               <td>
                 <template v-if="item.type === 'document'">
                   <VisibilityBadge :value="item.raw.visibility" />
+                  <span v-if="item.raw.scan?.status === 'infected'" class="badge quarantine">Karantina</span>
                   <small v-if="!item.raw.permissions.download" class="muted"> · lihat</small>
                 </template>
                 <span v-else class="muted">Folder</span>

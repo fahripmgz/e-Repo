@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue'
 import { api, apiForm } from '../../api.js'
 import { session, applyBranding } from '../../store.js'
 import { toast, toastError } from '../../toast.js'
+import AntivirusPanel from '../../components/AntivirusPanel.vue'
 
 const form = ref(null)
 const types = ref([])
@@ -354,5 +355,7 @@ async function save() {
         <p class="muted small">Simpan dulu, lalu kirim email uji. Email uji dikirim ke alamat email akun Anda.</p>
       </form>
     </section>
+
+    <AntivirusPanel />
   </div>
 </template>

@@ -18,6 +18,10 @@ final class Settings
         'logo_file' => '',
         'icon_file' => '',
         'branding_version' => '1',
+        // Antivirus (ClamAV): aktif bila CLAMAV_HOST diisi. on_error: reject | accept.
+        'av_enabled' => '1',
+        'av_on_error' => 'reject',
+        'av_rescan_days' => '7',
     ];
 
     private static ?array $cache = null;
@@ -32,6 +36,12 @@ final class Settings
             self::$cache = $values;
         }
         return self::$cache;
+    }
+
+    /** Baca ulang dari database (proses yang berjalan lama, mis. bin/av-scan.php --loop). */
+    public static function refresh(): void
+    {
+        self::$cache = null;
     }
 
     public static function get(string $key): string

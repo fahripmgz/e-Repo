@@ -40,12 +40,56 @@ services:
       MAIL_PORT: ${MAIL_PORT:-1025}
       MAIL_ENCRYPTION: ${MAIL_ENCRYPTION:-none}
       MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-no-reply@nytgroup.local}
+      # Antivirus: kosongkan CLAMAV_HOST di .env (CLAMAV_HOST=) untuk menjalankan tanpa antivirus.
+      CLAMAV_HOST: ${CLAMAV_HOST-clamav}
+      CLAMAV_PORT: 3310
     depends_on:
       db:
         condition: service_healthy
     volumes:
       - doc_storage:/var/www/storage/files
       - php_sessions:/var/lib/php/sessions
+
+  # Antivirus ClamAV: memindai setiap upload. Database virus diperbarui otomatis (freshclam).
+  # Start pertama mengunduh database (~300 MB) beberapa menit; selama itu upload ditunda.
+  # Butuh RAM sekitar 1,2 GB.
+  clamav:
+    build:
+      context: .
+      dockerfile: docker/clamav/Dockerfile
+    restart: unless-stopped
+    environment:
+      CLAMAV_NO_MILTERD: "true"
+    volumes:
+      - clamav_db:/var/lib/clamav
+    # Tidak dibuka ke luar: hanya bisa diakses container lain di jaringan internal.
+
+  # Scan ulang terjadwal: dokumen lama & dokumen bersih yang scan terakhirnya > N hari
+  # (diatur di Pengaturan > Antivirus), supaya virus yang baru dikenali tetap tertangkap.
+  scheduler:
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+    restart: unless-stopped
+    entrypoint: ["php", "/var/www/backend/bin/av-scan.php", "--loop"]
+    env_file: .env
+    environment:
+      DB_HOST: db
+      DB_PORT: 3306
+      STORAGE_PATH: /var/www/storage/files
+      APP_URL: ${APP_URL:-http://localhost:8080}
+      MAIL_HOST: ${MAIL_HOST:-mailpit}
+      MAIL_PORT: ${MAIL_PORT:-1025}
+      MAIL_ENCRYPTION: ${MAIL_ENCRYPTION:-none}
+      MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-no-reply@nytgroup.local}
+      CLAMAV_HOST: ${CLAMAV_HOST-clamav}
+      CLAMAV_PORT: 3310
+      AV_SCAN_INTERVAL_MINUTES: ${AV_SCAN_INTERVAL_MINUTES:-60}
+    depends_on:
+      - php
+      - clamav
+    volumes:
+      - doc_storage:/var/www/storage/files:ro
 
   web:
     build:
@@ -72,3 +116,4 @@ volumes:
   db_data:
   doc_storage:
   php_sessions:
+  clamav_db:

@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 require dirname(__DIR__) . '/src/bootstrap.php';
 
+use App\Controllers\AntivirusController;
 use App\Controllers\AuthController;
 use App\Controllers\ClipboardController;
 use App\Controllers\DashboardController;
@@ -80,6 +81,11 @@ $router->put('/api/settings', [SettingController::class, 'update']);
 $router->post('/api/settings/test-email', [SettingController::class, 'testEmail']);
 $router->post('/api/settings/branding', [SettingController::class, 'branding']);
 $router->put('/api/settings/mail', [SettingController::class, 'mail']);
+$router->get('/api/admin/antivirus', [AntivirusController::class, 'show']);
+$router->put('/api/admin/antivirus', [AntivirusController::class, 'update']);
+$router->post('/api/admin/antivirus/test', [AntivirusController::class, 'test']);
+$router->post('/api/admin/antivirus/rescan', [AntivirusController::class, 'rescan']);
+$router->post('/api/admin/antivirus/documents/{id}/release', [AntivirusController::class, 'release']);
 $router->get('/api/branding/logo', [SettingController::class, 'logo']);
 $router->get('/api/branding/icon', [SettingController::class, 'icon']);
 

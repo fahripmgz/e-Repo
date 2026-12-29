@@ -63,6 +63,16 @@ final class Branding
                 throw HttpException::validation([$kind => 'File SVG berisi skrip dan tidak diizinkan.']);
             }
         }
+        if (Antivirus::active()) {
+            $scan = Antivirus::scanFile($upload['tmp_name']);
+            if ($scan['result'] === Antivirus::INFECTED) {
+                Antivirus::log('upload_blocked', null, null, (string) ($upload['name'] ?? $kind), $scan['signature']);
+                throw HttpException::validation([$kind => "Gambar ditolak karena terdeteksi virus ({$scan['signature']})."]);
+            }
+            if ($scan['result'] === Antivirus::ERROR && Antivirus::rejectWhenDown()) {
+                throw new HttpException(503, 'Pemindai antivirus sedang tidak tersedia. Coba lagi beberapa menit lagi.');
+            }
+        }
 
         $dir = self::dir();
         $old = Settings::get($kind . '_file');
